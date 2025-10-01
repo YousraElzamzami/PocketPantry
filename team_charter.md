@@ -94,8 +94,8 @@ We will treat each other with mutual respect and maintain professionalism in all
 We will use GitHub Copilot and Gemini to assist in our learning and development. We will be using it to help us learn the new frameworks (FastAPI and React Native) that we will be using in development. In terms of development, we will use AI tools to assist in cleaning up code and creating extra test cases for edge cases that we happen to miss when first developing our test suites. We will ensure at least 80% unit test coverage to maintain consistency, and enforce a CI/CD pipeline to ensure smooth merges to main. If an AI tool was used to generate code, this will be noted in the PR description with a note about how the tool was used to streamline review.
 ## Signatures
 By signing below, each team member agrees to uphold this team charter (add names as separate commits):
-* Mena Hailemariam , 2025-10-01
-* [Member 2] , [Date]
+* Mena Hailemariam, 2025-10-01
+* Yousra Elzamzami, 2025-10-01
 * [Member 3] , [Date]
 * [Member 4] , [Date]
 
