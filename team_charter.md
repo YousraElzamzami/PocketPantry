@@ -97,7 +97,7 @@ By signing below, each team member agrees to uphold this team charter (add names
 * Mena Hailemariam, 2025-10-01
 * Yousra Elzamzami, 2025-10-01
 * Isabella Dayrit , 2025-10-02
-* [Member 4] , [Date]
+* Daffa Warsa , 2025-20-02
 
 ## Charter Review and Updates
 This charter was last updated on [2025-10-01].
