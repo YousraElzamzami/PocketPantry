@@ -96,7 +96,7 @@ We will use GitHub Copilot and Gemini to assist in our learning and development.
 By signing below, each team member agrees to uphold this team charter (add names as separate commits):
 * Mena Hailemariam, 2025-10-01
 * Yousra Elzamzami, 2025-10-01
-* [Member 3] , [Date]
+* Isabella Dayrit , 2025-10-02
 * [Member 4] , [Date]
 
 ## Charter Review and Updates
