@@ -1,5 +1,5 @@
 # senior-design-teamname
-Yousra Elzamzami - Oct 29 2025 
+Yousra Elzamzami - Oct 28 & 29, 2025 
 ## Goal: 
 Build and deploy a fully functional AWS RDS PostgreSQL backend, integrating a cloud-hosted database with our FastAPI application via SQLAlchemy ORM. 
 
