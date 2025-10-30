@@ -11,3 +11,6 @@ env/
 
 # Local environment variables
 backend/db/.env
+
+.env
+*.dump
