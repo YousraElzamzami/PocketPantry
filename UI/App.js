@@ -11,6 +11,7 @@ import {
   TextInput,
   Alert,
 } from 'react-native';
+import DateTimePicker from '@react-native-community/datetimepicker';
 import { Camera, Search, Clock, ChefHat, Package, User, Bell, Plus, TrendingDown, X } from 'lucide-react-native';
 
 export default function App() {
@@ -30,9 +31,29 @@ export default function App() {
   const [isModalVisible, setIsModalVisible] = useState(false);
   const [itemName, setItemName] = useState('');
   const [itemCategory, setItemCategory] = useState('');
-  const [expirationDays, setExpirationDays] = useState('');
+  const [expirationDate, setExpirationDate] = useState(new Date());
+  const [showDatePicker, setShowDatePicker] = useState(false);
 
   const categories = ['Dairy', 'Produce', 'Meat', 'Grains', 'Snacks', 'Beverages', 'Other'];
+
+  //date
+  const calculateDaysLeft = (expDate) => {
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const exp = new Date(expDate);
+    exp.setHours(0, 0, 0, 0);
+    const diffTime = exp - today;
+    const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+    return diffDays;
+  };
+
+  const formatDate = (date) => {
+    return date.toLocaleDateString('en-US', { 
+      month: 'short', 
+      day: 'numeric', 
+      year: 'numeric' 
+    });
+  };
 
   const handleAddItem = () => {
     // Validation
@@ -44,18 +65,19 @@ export default function App() {
       Alert.alert('Error', 'Please select a category');
       return;
     }
-    if (!expirationDays || isNaN(expirationDays) || parseInt(expirationDays) < 0) {
-      Alert.alert('Error', 'Please enter valid days until expiration');
-      return;
-    }
+
+    const daysLeft = calculateDaysLeft(expirationDate);
 
     // Create new item
     const newItem = {
       id: Date.now(),
       name: itemName.trim(),
       category: itemCategory,
-      daysLeft: parseInt(expirationDays),
+      daysLeft: daysLeft,
+      expirationDate: expirationDate.toISOString(),
+      dateAdded: new Date().toISOString(),
     };
+
 
     // Add to list
     setExpiringItems([...expiringItems, newItem]);
@@ -63,10 +85,27 @@ export default function App() {
     // Reset form and close modal
     setItemName('');
     setItemCategory('');
-    setExpirationDays('');
+    setExpirationDate(new Date());
     setIsModalVisible(false);
 
     Alert.alert('Success', `${newItem.name} added to your pantry!`);
+  };
+
+  const handleDeleteItem = (itemId) => {
+    Alert.alert(
+      'Delete Item',
+      'Are you sure you want to remove this item?',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Delete',
+          style: 'destructive',
+          onPress: () => {
+            setExpiringItems(expiringItems.filter(item => item.id !== itemId));
+          }
+        }
+      ]
+    );
   };
 
   return (
@@ -278,16 +317,41 @@ export default function App() {
                 ))}
               </View>
 
-              {/* Days Until Expiration */}
-              <Text style={styles.inputLabel}>Days Until Expiration *</Text>
-              <TextInput
-                style={styles.textInput}
-                placeholder="e.g., 7"
-                value={expirationDays}
-                onChangeText={setExpirationDays}
-                keyboardType="numeric"
-                placeholderTextColor="#9CA3AF"
+              {/* Expiration Date */}
+            <Text style={styles.inputLabel}>Expiration Date *</Text>
+            <TouchableOpacity 
+              style={styles.dateButton}
+              onPress={() => setShowDatePicker(true)}
+            >
+              <Text style={styles.dateButtonText}>{formatDate(expirationDate)}</Text>
+              <Text style={styles.daysLeftPreview}>
+                ({calculateDaysLeft(expirationDate)} days from now)
+              </Text>
+            </TouchableOpacity>
+
+            {showDatePicker && (
+              <DateTimePicker
+                value={expirationDate}
+                mode="date"
+                display={Platform.OS === 'ios' ? 'spinner' : 'default'}
+                onChange={(event, selectedDate) => {
+                  setShowDatePicker(Platform.OS === 'ios');
+                  if (selectedDate) {
+                    setExpirationDate(selectedDate);
+                  }
+                }}
+                minimumDate={new Date()}
               />
+            )}
+
+            {Platform.OS === 'ios' && showDatePicker && (
+              <TouchableOpacity 
+                style={styles.doneButton}
+                onPress={() => setShowDatePicker(false)}
+              >
+                <Text style={styles.doneButtonText}>Done</Text>
+              </TouchableOpacity>
+            )}
 
               {/* Add Button */}
               <TouchableOpacity style={styles.addButton} onPress={handleAddItem}>
@@ -747,6 +811,35 @@ const styles = StyleSheet.create({
   cancelButtonText: {
     color: '#6B7280',
     fontSize: 16,
+    fontWeight: '600',
+  },
+  dateButton: {
+    backgroundColor: '#F3F4F6',
+    borderRadius: 12,
+    padding: 16,
+    borderWidth: 1,
+    borderColor: '#E5E7EB',
+  },
+  dateButtonText: {
+    fontSize: 16,
+    color: '#1F2937',
+    fontWeight: '600',
+  },
+  daysLeftPreview: {
+    fontSize: 14,
+    color: '#6B7280',
+    marginTop: 4,
+  },
+  doneButton: {
+    backgroundColor: '#059669',
+    borderRadius: 8,
+    padding: 12,
+    alignItems: 'center',
+    marginTop: 8,
+  },
+  doneButtonText: {
+    color: '#FFFFFF',
+    fontSize: 14,
     fontWeight: '600',
   },
 });
