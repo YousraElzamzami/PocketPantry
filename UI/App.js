@@ -7,11 +7,14 @@ import {
   StyleSheet,
   SafeAreaView,
   StatusBar,
+  Modal,
+  TextInput,
+  Alert,
 } from 'react-native';
-import { Camera, Search, Clock, ChefHat, Package, User, Bell, Plus, TrendingDown } from 'lucide-react-native';
+import { Camera, Search, Clock, ChefHat, Package, User, Bell, Plus, TrendingDown, X } from 'lucide-react-native';
 
 export default function App() {
-  const [expiringItems] = useState([
+  const [expiringItems, setExpiringItems] = useState([
     { id: 1, name: 'Milk', daysLeft: 2, category: 'Dairy' },
     { id: 2, name: 'Strawberries', daysLeft: 3, category: 'Produce' },
     { id: 3, name: 'Chicken Breast', daysLeft: 4, category: 'Meat' }
@@ -21,6 +24,50 @@ export default function App() {
     { id: 1, name: 'Strawberry Smoothie', matchRate: 95, time: '5 min' },
     { id: 2, name: 'Grilled Chicken Salad', matchRate: 87, time: '20 min' }
   ]);
+
+
+  // Modal state
+  const [isModalVisible, setIsModalVisible] = useState(false);
+  const [itemName, setItemName] = useState('');
+  const [itemCategory, setItemCategory] = useState('');
+  const [expirationDays, setExpirationDays] = useState('');
+
+  const categories = ['Dairy', 'Produce', 'Meat', 'Grains', 'Snacks', 'Beverages', 'Other'];
+
+  const handleAddItem = () => {
+    // Validation
+    if (!itemName.trim()) {
+      Alert.alert('Error', 'Please enter an item name');
+      return;
+    }
+    if (!itemCategory) {
+      Alert.alert('Error', 'Please select a category');
+      return;
+    }
+    if (!expirationDays || isNaN(expirationDays) || parseInt(expirationDays) < 0) {
+      Alert.alert('Error', 'Please enter valid days until expiration');
+      return;
+    }
+
+    // Create new item
+    const newItem = {
+      id: Date.now(),
+      name: itemName.trim(),
+      category: itemCategory,
+      daysLeft: parseInt(expirationDays),
+    };
+
+    // Add to list
+    setExpiringItems([...expiringItems, newItem]);
+
+    // Reset form and close modal
+    setItemName('');
+    setItemCategory('');
+    setExpirationDays('');
+    setIsModalVisible(false);
+
+    Alert.alert('Success', `${newItem.name} added to your pantry!`);
+  };
 
   return (
     <SafeAreaView style={styles.container}>
@@ -59,7 +106,10 @@ export default function App() {
             <Camera color="#FFFFFF" size={32} />
             <Text style={styles.primaryButtonText}>Scan Item</Text>
           </TouchableOpacity>
-          <TouchableOpacity style={styles.secondaryButton}>
+          <TouchableOpacity 
+            style={styles.secondaryButton}
+            onPress={() => setIsModalVisible(true)}
+          >
             <Plus color="#059669" size={32} />
             <Text style={styles.secondaryButtonText}>Add Manually</Text>
           </TouchableOpacity>
@@ -176,7 +226,87 @@ export default function App() {
           <Text style={styles.navTextInactive}>Profile</Text>
         </TouchableOpacity>
       </View>
+
+      {/* Add Item Modal */}
+      <Modal
+        visible={isModalVisible}
+        animationType="slide"
+        transparent={true}
+        onRequestClose={() => setIsModalVisible(false)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalContent}>
+            {/* Modal Header */}
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitle}>Add Item</Text>
+              <TouchableOpacity onPress={() => setIsModalVisible(false)}>
+                <X color="#6B7280" size={24} />
+              </TouchableOpacity>
+            </View>
+
+            {/* Form */}
+            <ScrollView style={styles.modalForm} showsVerticalScrollIndicator={false}>
+              {/* Item Name */}
+              <Text style={styles.inputLabel}>Item Name *</Text>
+              <TextInput
+                style={styles.textInput}
+                placeholder="e.g., Milk, Eggs, Bread"
+                value={itemName}
+                onChangeText={setItemName}
+                placeholderTextColor="#9CA3AF"
+              />
+
+              {/* Category */}
+              <Text style={styles.inputLabel}>Category *</Text>
+              <View style={styles.categoryContainer}>
+                {categories.map((cat) => (
+                  <TouchableOpacity
+                    key={cat}
+                    style={[
+                      styles.categoryButton,
+                      itemCategory === cat && styles.categoryButtonActive
+                    ]}
+                    onPress={() => setItemCategory(cat)}
+                  >
+                    <Text style={[
+                      styles.categoryButtonText,
+                      itemCategory === cat && styles.categoryButtonTextActive
+                    ]}>
+                      {cat}
+                    </Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+
+              {/* Days Until Expiration */}
+              <Text style={styles.inputLabel}>Days Until Expiration *</Text>
+              <TextInput
+                style={styles.textInput}
+                placeholder="e.g., 7"
+                value={expirationDays}
+                onChangeText={setExpirationDays}
+                keyboardType="numeric"
+                placeholderTextColor="#9CA3AF"
+              />
+
+              {/* Add Button */}
+              <TouchableOpacity style={styles.addButton} onPress={handleAddItem}>
+                <Text style={styles.addButtonText}>Add to Pantry</Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity 
+                style={styles.cancelButton} 
+                onPress={() => setIsModalVisible(false)}
+              >
+                <Text style={styles.cancelButtonText}>Cancel</Text>
+              </TouchableOpacity>
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
     </SafeAreaView>
+
+
   );
 }
 
@@ -521,5 +651,102 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontWeight: '500',
     color: '#9CA3AF',
+  },
+
+  // Modal Styles
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.5)',
+    justifyContent: 'flex-end',
+  },
+  modalContent: {
+    backgroundColor: '#FFFFFF',
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    paddingTop: 20,
+    paddingHorizontal: 24,
+    paddingBottom: 40,
+    maxHeight: '80%',
+  },
+  modalHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 24,
+  },
+  modalTitle: {
+    fontSize: 24,
+    fontWeight: 'bold',
+    color: '#1F2937',
+  },
+  modalForm: {
+    //flex: 1,
+    paddingBottom: 20,
+  },
+  inputLabel: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#374151',
+    marginBottom: 8,
+    marginTop: 16,
+  },
+  textInput: {
+    backgroundColor: '#F3F4F6',
+    borderRadius: 12,
+    padding: 16,
+    fontSize: 16,
+    color: '#1F2937',
+    borderWidth: 1,
+    borderColor: '#E5E7EB',
+  },
+  categoryContainer: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  categoryButton: {
+    backgroundColor: '#F3F4F6',
+    borderRadius: 20,
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    borderWidth: 1,
+    borderColor: '#E5E7EB',
+  },
+  categoryButtonActive: {
+    backgroundColor: '#D1FAE5',
+    borderColor: '#059669',
+  },
+  categoryButtonText: {
+    fontSize: 14,
+    color: '#6B7280',
+    fontWeight: '500',
+  },
+  categoryButtonTextActive: {
+    color: '#059669',
+    fontWeight: '600',
+  },
+  addButton: {
+    backgroundColor: '#059669',
+    borderRadius: 12,
+    padding: 16,
+    alignItems: 'center',
+    marginTop: 24,
+  },
+  addButtonText: {
+    color: '#FFFFFF',
+    fontSize: 16,
+    fontWeight: '600',
+  },
+  cancelButton: {
+    backgroundColor: '#F3F4F6',
+    borderRadius: 12,
+    padding: 16,
+    alignItems: 'center',
+    marginTop: 12,
+  },
+  cancelButtonText: {
+    color: '#6B7280',
+    fontSize: 16,
+    fontWeight: '600',
   },
 });
