@@ -1,0 +1,80 @@
+import React from 'react';
+import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
+import { Search, Package, ChefHat, User } from 'lucide-react-native';
+
+export default function BottomNav() {
+  return (
+    <View style={styles.bottomNav}>
+      <TouchableOpacity style={styles.navItem}>
+        <View style={styles.navIconActive}>
+          <Search color="#059669" size={20} />
+        </View>
+        <Text style={styles.navTextActive}>Home</Text>
+      </TouchableOpacity>
+      <TouchableOpacity style={styles.navItem}>
+        <View style={styles.navIconInactive}>
+          <Package color="#9CA3AF" size={20} />
+        </View>
+        <Text style={styles.navTextInactive}>My Pantry</Text>
+      </TouchableOpacity>
+      <TouchableOpacity style={styles.navItem}>
+        <View style={styles.navIconInactive}>
+          <ChefHat color="#9CA3AF" size={20} />
+        </View>
+        <Text style={styles.navTextInactive}>Recipes</Text>
+      </TouchableOpacity>
+      <TouchableOpacity style={styles.navItem}>
+        <View style={styles.navIconInactive}>
+          <User color="#9CA3AF" size={20} />
+        </View>
+        <Text style={styles.navTextInactive}>Profile</Text>
+      </TouchableOpacity>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  bottomNav: {
+    backgroundColor: '#FFFFFF',
+    flexDirection: 'row',
+    justifyContent: 'space-around',
+    paddingVertical: 8,
+    paddingHorizontal: 16,
+    borderTopWidth: 1,
+    borderTopColor: '#E5E7EB',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: -2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 4,
+    elevation: 5,
+  },
+  navItem: {
+    alignItems: 'center',
+    gap: 4,
+    paddingVertical: 4,
+  },
+  navIconActive: {
+    width: 40,
+    height: 40,
+    backgroundColor: '#D1FAE5',
+    borderRadius: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  navIconInactive: {
+    width: 40,
+    height: 40,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  navTextActive: {
+    fontSize: 11,
+    fontWeight: '500',
+    color: '#059669',
+  },
+  navTextInactive: {
+    fontSize: 11,
+    fontWeight: '500',
+    color: '#9CA3AF',
+  },
+});
