@@ -3,7 +3,7 @@
 const API_URL = 'http://10.3.58.88:8000';
 
 export const fetchRecipes = async (query = 'pasta', maxFat = 25, number = 10) => {
-  const url = `${API_URL}/api/recipes?query=${query}&maxFat=${maxFat}&number=${number}`;
+  const url = `${API_URL}/recipes/search?query=${query}&maxFat=${maxFat}&number=${number}`;
   
   console.log('=== FETCH START ===');
   console.log('URL:', url);
