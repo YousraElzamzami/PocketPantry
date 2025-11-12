@@ -44,6 +44,9 @@ class DietaryRestriction(Base):
     user_restrictions = relationship("UserRestriction", back_populates="diet")
 
 # Allergy Table 
+# consider how this will work if the user has a treenut allergy, a peanut allergy, 
+# a fish allergy, a shellfish allergy, milk allergy, because there are multiple items that
+# would be associated with each allergy 
 class Allergy(Base):
     __tablename__ = "allergy"
 
@@ -53,6 +56,7 @@ class Allergy(Base):
     user = relationship("User", back_populates="allergies")
 
 # Pantry Item Table 
+# the primary key should actually be the combination of the (user_id,item_id) tuple 
 class PantryItem(Base):
     __tablename__ = "pantry_item"
 
@@ -80,7 +84,6 @@ class StoreItem(Base):
 # Recipe Ingredients Table 
 class RecipeIngredients(Base):
     __tablename__ = "recipe_ingredients"
-
     recipe_id = Column(Integer, ForeignKey("recipe.recipe_id"), primary_key=True)
     item_id = Column(Integer, ForeignKey("store_item.item_id"), primary_key=True)
     req_quantity = Column(Float)
@@ -90,6 +93,7 @@ class RecipeIngredients(Base):
     store_item = relationship("StoreItem", back_populates="recipe_ingredients")
 
 # Recipe Table 
+# how will we track the filters from the api if we're statically storing recipes in here 
 class Recipe(Base):
     __tablename__ = "recipe"
 
