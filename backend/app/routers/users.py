@@ -18,13 +18,13 @@ def register_user(payload: UserCreate, db: Session = Depends(get_db)):
     - Validates unique email
     - Hashes password using pbkdf2_sha256 (via auth_helpers)
     """
-    existing = db.query(models.User).filter(models.User.email == payload.email).first()
+    existing = db.query(models.User).filter(models.User.email == payload.email.lower()).first()
     if existing:
         raise HTTPException(status_code=400, detail="Email already registered")
 
     hashed = get_password_hash(payload.password)
     user = models.User(
-        email=payload.email,
+        email=payload.email.lower(),
         username=payload.username,
         password_hash=hashed,
     )
