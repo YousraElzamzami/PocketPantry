@@ -17,6 +17,7 @@ app.add_middleware(
 )
 
 from db.rds_db import engine, Base
+from db import models  
 Base.metadata.create_all(bind=engine)
 
 from app.routers import users, auth, recipes

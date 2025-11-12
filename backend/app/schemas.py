@@ -24,6 +24,7 @@ class TokenData(BaseModel):
 
 # User Preferences schemas
 class UserPreferences(BaseModel):
+    user_id: Optional[int] = None
     dietary_restrictions: list[str] = []
     allergies: list[str] = []
     favorite_cuisines: list[str] = []

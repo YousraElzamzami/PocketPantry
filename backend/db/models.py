@@ -4,7 +4,7 @@ models.py : Defines ORM models (tables) for PocketPantry using SQLAlchemy.
 - Each class maps directly to a table in the AWS RDS PostgreSQL database.
 
 """
-from sqlalchemy import Column, Integer, String, Date, Float, ForeignKey
+from sqlalchemy import Column, Integer, String, Date, Float, ForeignKey, Text
 from sqlalchemy.orm import relationship
 from .rds_db import Base
 
@@ -21,6 +21,21 @@ class User(Base):
     pantry_items = relationship("PantryItem", back_populates="user")
     allergies = relationship("Allergy", back_populates="user")
     restrictions = relationship("UserRestriction", back_populates="user")
+
+# Temporary User Preferences Table - stores all form data
+class TempUserPreferences(Base):
+    __tablename__ = "temp_user_preferences"
+    
+    id = Column(Integer, primary_key=True, index=True, autoincrement=True)
+    user_id = Column(Integer, nullable=False)
+    dietary_restrictions = Column(Text, nullable=True)  # Comma-separated
+    allergies = Column(Text, nullable=True)  # Comma-separated
+    favorite_cuisines = Column(Text, nullable=True)  # Comma-separated
+    disliked_ingredients = Column(Text, nullable=True)  # Comma-separated
+    max_calories = Column(Integer, nullable=True)
+    max_fat = Column(Integer, nullable=True)
+    max_carbs = Column(Integer, nullable=True)
+    max_protein = Column(Integer, nullable=True)
 
 # User Restriction Table 
 class UserRestriction(Base):

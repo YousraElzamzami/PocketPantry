@@ -62,11 +62,12 @@ def get_current_user(
 
 
 @router.post("/preferences", response_model=UserPreferencesResponse, status_code=status.HTTP_200_OK)
-def save_user_preferences(preferences: UserPreferences):
-    """Save user preferences (placeholder - no auth/db for now)"""
+def save_user_preferences(preferences: UserPreferences, db: Session = Depends(get_db)):
+    """Save user preferences to temporary table"""
     print("\n" + "="*50)
     print("USER PREFERENCES RECEIVED")
     print("="*50)
+    print(f"User ID: {preferences.user_id}")
     print(f"Dietary Restrictions: {preferences.dietary_restrictions}")
     print(f"Allergies: {preferences.allergies}")
     print(f"Favorite Cuisines: {preferences.favorite_cuisines}")
@@ -77,7 +78,33 @@ def save_user_preferences(preferences: UserPreferences):
     print(f"Max Protein: {preferences.max_protein}g")
     print("="*50 + "\n")
     
+    # Convert arrays to comma-separated strings
+    diets_str = ",".join(preferences.dietary_restrictions) if preferences.dietary_restrictions else None
+    allergies_str = ",".join(preferences.allergies) if preferences.allergies else None
+    cuisines_str = ",".join(preferences.favorite_cuisines) if preferences.favorite_cuisines else None
+    disliked_str = ",".join(preferences.disliked_ingredients) if preferences.disliked_ingredients else None
+    
+    # Save to temp table
+    temp_prefs = models.TempUserPreferences(
+        user_id=preferences.user_id,
+        dietary_restrictions=diets_str,
+        allergies=allergies_str,
+        favorite_cuisines=cuisines_str,
+        disliked_ingredients=disliked_str,
+        max_calories=preferences.max_calories,
+        max_fat=preferences.max_fat,
+        max_carbs=preferences.max_carbs,
+        max_protein=preferences.max_protein
+    )
+    
+    db.add(temp_prefs)
+    db.commit()
+    db.refresh(temp_prefs)
+    
+    print(f"✓ Preferences saved to temp table with ID: {temp_prefs.id}")
+    print("="*50 + "\n")
+    
     return {
-        "message": "Preferences saved successfully",
+        "message": f"Preferences saved successfully to temp table (ID: {temp_prefs.id})",
         "preferences": preferences
     }
