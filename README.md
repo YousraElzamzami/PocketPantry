@@ -1,3 +1,3 @@
 # senior-design-teamname
-# PocketPantry Development Branch
+# PocketPantry Recipe Screen
 Currently testing & integrating API integration with Spoonacular API & DB Connection
