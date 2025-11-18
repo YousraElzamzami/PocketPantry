@@ -29,6 +29,7 @@ export default function PrefForm() {
     'Pescatarian',
     'Halal',
     'Kosher',
+    'None',
   ];
 
   // Allergy options
@@ -42,6 +43,7 @@ export default function PrefForm() {
     'Fish',
     'Shellfish',
     'Sesame',
+    'None',
   ];
 
   // Form state
@@ -52,30 +54,44 @@ export default function PrefForm() {
   const [currentFavorite, setCurrentFavorite] = useState('');
   const [currentDisliked, setCurrentDisliked] = useState('');
   const [nutritionalLimits, setNutritionalLimits] = useState({
-    maxCalories: '',
-    maxFat: '',
-    maxCarbs: '',
-    maxProtein: '',
+    minCalories: '',
+    minFat: '',
+    minCarbs: '',
+    minProtein: '',
   });
 
   const [loading, setLoading] = useState(false);
 
   // Toggle diet selection
   const toggleDiet = (diet) => {
-    setSelectedDiets(prev => 
-      prev.includes(diet) 
-        ? prev.filter(d => d !== diet)
-        : [...prev, diet]
-    );
+    if (diet === 'None') {
+      // If 'None' is selected, clear all other selections
+      setSelectedDiets(prev => prev.includes('None') ? [] : ['None']);
+    } else {
+      // If any other option is selected, remove 'None' and toggle the option
+      setSelectedDiets(prev => {
+        const withoutNone = prev.filter(d => d !== 'None');
+        return withoutNone.includes(diet)
+          ? withoutNone.filter(d => d !== diet)
+          : [...withoutNone, diet];
+      });
+    }
   };
 
   // Toggle allergy selection
   const toggleAllergy = (allergy) => {
-    setSelectedAllergies(prev => 
-      prev.includes(allergy)
-        ? prev.filter(a => a !== allergy)
-        : [...prev, allergy]
-    );
+    if (allergy === 'None') {
+      // If 'None' is selected, clear all other selections
+      setSelectedAllergies(prev => prev.includes('None') ? [] : ['None']);
+    } else {
+      // If any other option is selected, remove 'None' and toggle the option
+      setSelectedAllergies(prev => {
+        const withoutNone = prev.filter(a => a !== 'None');
+        return withoutNone.includes(allergy)
+          ? withoutNone.filter(a => a !== allergy)
+          : [...withoutNone, allergy];
+      });
+    }
   };
 
   // Add favorite ingredient
@@ -117,11 +133,10 @@ export default function PrefForm() {
     setLoading(true);
 
     try {
-      // TODO: Get auth token from secure storage (e.g., AsyncStorage, SecureStore)
       // const token = await SecureStore.getItemAsync('userToken');
       const token = 'placeholder-auth-token';
 
-      // TODO: Replace with actual user preferences endpoint
+      
       const response = await fetch(`${API_URL}/users/preferences`, {
         method: 'POST',
         headers: {
@@ -134,13 +149,13 @@ export default function PrefForm() {
           user_id: parseInt(userId),
           dietary_restrictions: selectedDiets,
           allergies: selectedAllergies,
-          favorite_cuisines: favoriteIngredients,
+          favorite_ingredients: favoriteIngredients,
           disliked_ingredients: dislikedIngredients,
-          max_calories: nutritionalLimits.maxCalories ? parseInt(nutritionalLimits.maxCalories) : null,
-          max_fat: nutritionalLimits.maxFat ? parseInt(nutritionalLimits.maxFat) : null,
-          max_carbs: nutritionalLimits.maxCarbs ? parseInt(nutritionalLimits.maxCarbs) : null,
-          max_protein: nutritionalLimits.maxProtein ? parseInt(nutritionalLimits.maxProtein) : null,
-        }),
+          min_calories: nutritionalLimits.minCalories ? parseInt(nutritionalLimits.minCalories) : null,
+          min_fat: nutritionalLimits.minFat ? parseInt(nutritionalLimits.minFat) : null,
+          min_carbs: nutritionalLimits.minCarbs ? parseInt(nutritionalLimits.minCarbs) : null,
+          min_protein: nutritionalLimits.minProtein ? parseInt(nutritionalLimits.minProtein) : null,
+        })
       });
 
       if (!response.ok) {
@@ -301,19 +316,19 @@ export default function PrefForm() {
             <TextInput
               style={styles.input}
               placeholder="e.g., 500"
-              value={nutritionalLimits.maxCalories}
-              onChangeText={(text) => updateNutritionalLimit('maxCalories', text)}
+              value={nutritionalLimits.minCalories}
+              onChangeText={(text) => updateNutritionalLimit('minCalories', text)}
               keyboardType="numeric"
             />
           </View>
 
           <View style={styles.halfInputGroup}>
-            <Text style={styles.label}>Max Fat (g)</Text>
+            <Text style={styles.label}>Min Fat (g)</Text>
             <TextInput
               style={styles.input}
               placeholder="e.g., 25"
-              value={nutritionalLimits.maxFat}
-              onChangeText={(text) => updateNutritionalLimit('maxFat', text)}
+              value={nutritionalLimits.minFat}
+              onChangeText={(text) => updateNutritionalLimit('minFat', text)}
               keyboardType="numeric"
             />
           </View>
@@ -321,23 +336,23 @@ export default function PrefForm() {
 
         <View style={styles.row}>
           <View style={styles.halfInputGroup}>
-            <Text style={styles.label}>Max Carbs (g)</Text>
+            <Text style={styles.label}>Min Carbs (g)</Text>
             <TextInput
               style={styles.input}
               placeholder="e.g., 50"
-              value={nutritionalLimits.maxCarbs}
-              onChangeText={(text) => updateNutritionalLimit('maxCarbs', text)}
+              value={nutritionalLimits.minCarbs}
+              onChangeText={(text) => updateNutritionalLimit('minCarbs', text)}
               keyboardType="numeric"
             />
           </View>
 
           <View style={styles.halfInputGroup}>
-            <Text style={styles.label}>Max Protein (g)</Text>
+            <Text style={styles.label}>Min Protein (g)</Text>
             <TextInput
               style={styles.input}
               placeholder="e.g., 30"
-              value={nutritionalLimits.maxProtein}
-              onChangeText={(text) => updateNutritionalLimit('maxProtein', text)}
+              value={nutritionalLimits.minProtein}
+              onChangeText={(text) => updateNutritionalLimit('minProtein', text)}
               keyboardType="numeric"
             />
           </View>
@@ -361,8 +376,7 @@ export default function PrefForm() {
 
         {/* Info Text */}
         <Text style={styles.infoText}>
-          Note: Database and authentication connections are placeholders.
-          Backend endpoint needs to be implemented.
+          Pocket Pantry
         </Text>
       </View>
     </ScrollView>

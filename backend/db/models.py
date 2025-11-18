@@ -26,16 +26,15 @@ class User(Base):
 class TempUserPreferences(Base):
     __tablename__ = "temp_user_preferences"
     
-    id = Column(Integer, primary_key=True, index=True, autoincrement=True)
-    user_id = Column(Integer, nullable=False)
-    dietary_restrictions = Column(Text, nullable=True)  # Comma-separated
-    allergies = Column(Text, nullable=True)  # Comma-separated
-    favorite_cuisines = Column(Text, nullable=True)  # Comma-separated
+    user_id = Column(Integer, primary_key=True, nullable=False)
+    diet_type = Column(Text, nullable=True)  # Comma-separated
+    allergy_type = Column(Text, nullable=True)  # Comma-separated
+    favorite_ingredients = Column(Text, nullable=True)  # Comma-separated
     disliked_ingredients = Column(Text, nullable=True)  # Comma-separated
     max_calories = Column(Integer, nullable=True)
-    max_fat = Column(Integer, nullable=True)
-    max_carbs = Column(Integer, nullable=True)
-    max_protein = Column(Integer, nullable=True)
+    min_fat = Column(Integer, nullable=True)
+    min_carbs = Column(Integer, nullable=True)
+    min_protein = Column(Integer, nullable=True)
 
 # User Restriction Table 
 class UserRestriction(Base):

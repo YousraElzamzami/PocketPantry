@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, TextInput, TouchableOpacity, ActivityIndicator } from 'react-native';
-import { fetchRecipes } from '../services/api';
+import { fetchRecipes, testConnection } from '../services/api';
 
 export default function HomeScreen() {
   const [recipes, setRecipes] = useState([]);
@@ -13,17 +13,29 @@ export default function HomeScreen() {
       return;
     }
 
+    console.log('=== SEARCH STARTED ===');
+    console.log('Query:', searchQuery.trim());
     setLoading(true);
     setError(null);
+    setRecipes([]); // Clear previous results
     
     fetchRecipes(searchQuery.trim(), 25, 10)
       .then(data => {
-        console.log('Recipes data:', data);
-        setRecipes(data.results || []);
+        console.log('=== API SUCCESS ===');
+        console.log('Full response:', JSON.stringify(data, null, 2));
+        console.log('Results array:', data.results);
+        console.log('Results length:', data.results?.length || 0);
+        
+        const recipesArray = data.results || [];
+        console.log('Setting recipes to:', recipesArray.length, 'items');
+        setRecipes(recipesArray);
         setLoading(false);
+        console.log('State updated, loading=false');
       })
       .catch(err => {
+        console.log('=== API ERROR ===');
         console.error('Error:', err);
+        console.error('Error message:', err.message);
         setError(err.message);
         setLoading(false);
       });
