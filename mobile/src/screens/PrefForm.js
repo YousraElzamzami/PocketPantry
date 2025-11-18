@@ -9,7 +9,7 @@ import {
   Alert,
   ActivityIndicator,
 } from 'react-native';
-import { useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 
 // TODO: Replace with actual API URL from your api.js service
 const API_URL = 'http://10.3.58.88:8000';
@@ -17,6 +17,7 @@ const API_URL = 'http://10.3.58.88:8000';
 export default function PrefForm() {
   // Get userId from route params
   const { userId } = useLocalSearchParams();
+  const router = useRouter();
   
   // Dietary restrictions options
   const dietOptions = [
@@ -169,10 +170,8 @@ export default function PrefForm() {
       console.log('Response from backend:', JSON.stringify(data, null, 2));
       console.log('='.repeat(50) + '\n');
       
-      Alert.alert('Success', 'Your preferences have been saved!');
-      
-      // TODO: Navigate to another screen or update app state
-      // navigation.navigate('Home');
+      // Navigate to recipes page immediately
+      router.push(`/recipes?userId=${userId}`);
       
     } catch (error) {
       console.error('Error saving preferences:', error);
