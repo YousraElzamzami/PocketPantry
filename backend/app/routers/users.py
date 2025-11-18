@@ -33,25 +33,22 @@ def register_user(payload: UserCreate, db: Session = Depends(get_db)):
     db.refresh(user)
     return user
 
-
 @router.get("/me", response_model=UserOut)
 def get_current_user(
     credentials: HTTPAuthorizationCredentials = Depends(bearer),
     db: Session = Depends(get_db),
 ):
-    """
-    Return the authenticated user's profile:
-    - Decodes JWT (sub=user_id, email=email)
-    - Loads user from DB
-    """
     token = credentials.credentials
-    data = decode_token(token)  # raises 401 if invalid/expired
+    token_data = decode_token(token)  # returns TokenData
+
+    user_id = token_data.user_id
+    email = token_data.email
 
     user = (
         db.query(models.User)
         .filter(
-            models.User.user_id == data.user_id,
-            models.User.email == data.email,
+            models.User.user_id == user_id,
+            models.User.email == email,
         )
         .first()
     )

@@ -11,7 +11,6 @@ fetchIngredients(userJWT or sessionLocal thingy)
 - look at the crud.py file in the app directory 
 - return list of datacells from postgresql db associated with current logged in user 
 
-
 calculateDaysUntilExpiration(ingredientDataCell)
 - takes ingredient data cell and returns days until expiration for an indvidual ingredient 
 
