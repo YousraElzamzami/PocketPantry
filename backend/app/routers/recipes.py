@@ -101,6 +101,9 @@ async def get_personalized_recipes(user_id: int, db: Session = Depends(get_db)):
         "ignorePantry": "false",
         "sort": "random",
         "number": 5,
+        "addRecipeInformation": "true",
+        "addRecipeInstructions": "true",
+        "addRecipeNutrition": "true",
         "apiKey": SPOONACULAR_API_KEY
     }
     

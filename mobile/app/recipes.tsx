@@ -17,7 +17,9 @@ interface Recipe {
   title: string;
   image?: string;
   imageType?: string;
-  description?: string;
+  servings?: number;
+  readyInMinutes?: number;
+  calories?: number;
 }
 
 export default function RecipesScreen() {
@@ -49,18 +51,38 @@ export default function RecipesScreen() {
       
       const data = await response.json();
       console.log('User recipes loaded:', data);
+      console.log('First recipe sample:', JSON.stringify(data.recipes[0], null, 2));
       
-      // Map the recipes to include a description from summary or create a default one
-      const recipesWithDescription = data.recipes.map((recipe: any) => ({
-        id: recipe.id,
-        title: recipe.title,
-        image: recipe.image,
-        description: recipe.summary 
-          ? recipe.summary.replace(/<[^>]*>/g, '').substring(0, 150) + '...' 
-          : `A delicious recipe personalized for you based on your preferences.`,
-      }));
+      // Map the recipes to include servings, time, and calories
+      const recipesWithInfo = data.recipes.map((recipe: any) => {
+        console.log('Processing recipe:', recipe.id, 'servings:', recipe.servings, 'time:', recipe.readyInMinutes);
+        
+        // Extract calories from nutrition if available
+        let calories = 0;
+        if (recipe.nutrition && recipe.nutrition.nutrients) {
+          const calorieNutrient = recipe.nutrition.nutrients.find(
+            (n: any) => n.name === 'Calories'
+          );
+          calories = calorieNutrient ? Math.round(calorieNutrient.amount) : 0;
+          console.log('Found calories:', calories);
+        } else {
+          console.log('No nutrition data for recipe:', recipe.id);
+        }
+
+        return {
+          id: recipe.id,
+          title: recipe.title,
+          image: recipe.image,
+          servings: recipe.servings,
+          readyInMinutes: recipe.readyInMinutes,
+          calories: calories,
+          description: recipe.summary 
+            ? recipe.summary.replace(/<[^>]*>/g, '').substring(0, 150) + '...' 
+            : `A delicious recipe personalized for you based on your preferences.`,
+        };
+      });
       
-      setRecipes(recipesWithDescription);
+      setRecipes(recipesWithInfo);
     } catch (err: any) {
       console.error('Error loading recipes:', err);
       setError(err.message || 'Failed to load recipes');
@@ -145,12 +167,21 @@ export default function RecipesScreen() {
                   {recipe.title}
                 </Text>
 
-                {/* Description */}
-                {recipe.description && (
-                  <Text style={styles.recipeDescription} numberOfLines={3}>
-                    {recipe.description}
-                  </Text>
-                )}
+                {/* Recipe Stats */}
+                <View style={styles.recipeStats}>
+                  <View style={styles.statItem}>
+                    <Text style={styles.statLabel}>Servings</Text>
+                    <Text style={styles.statValue}>{recipe.servings || '-'}</Text>
+                  </View>
+                  <View style={styles.statItem}>
+                    <Text style={styles.statLabel}>Time</Text>
+                    <Text style={styles.statValue}>{recipe.readyInMinutes || '-'} min</Text>
+                  </View>
+                  <View style={styles.statItem}>
+                    <Text style={styles.statLabel}>Calories</Text>
+                    <Text style={styles.statValue}>{recipe.calories || '-'}</Text>
+                  </View>
+                </View>
               </View>
 
               {/* Arrow Icon */}
@@ -269,24 +300,25 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: '600',
     color: '#333',
-    marginBottom: 10,
+    marginBottom: 8,
   },
-  nutritionContainer: {
+  recipeStats: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     marginTop: 8,
   },
-  nutritionItem: {
+  statItem: {
     alignItems: 'center',
+    flex: 1,
   },
-  nutritionLabel: {
+  statLabel: {
     fontSize: 10,
     color: '#999',
     textTransform: 'uppercase',
     marginBottom: 2,
   },
-  nutritionValue: {
-    fontSize: 12,
+  statValue: {
+    fontSize: 13,
     fontWeight: '600',
     color: '#4CAF50',
   },
