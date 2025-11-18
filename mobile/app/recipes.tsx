@@ -147,10 +147,7 @@ export default function RecipesScreen() {
             <TouchableOpacity
               key={recipe.id}
               style={styles.recipeCard}
-              onPress={() => {
-                // Navigate to recipe detail (to be implemented)
-                console.log('Recipe selected:', recipe.id);
-              }}
+              onPress={() => router.push(`/recipe-card?recipeId=${recipe.id}`)}
             >
               {/* Recipe Image */}
               {recipe.image && (

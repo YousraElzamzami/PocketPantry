@@ -1,0 +1,403 @@
+import React, { useEffect, useState } from 'react';
+import {
+  View,
+  Text,
+  StyleSheet,
+  ScrollView,
+  ActivityIndicator,
+  Image,
+  TouchableOpacity,
+} from 'react-native';
+import { useRouter, useLocalSearchParams } from 'expo-router';
+
+interface RecipeDetail {
+  id: number;
+  title: string;
+  image?: string;
+  servings: number;
+  readyInMinutes: number;
+  summary?: string;
+  instructions?: string;
+  analyzedInstructions?: any[];
+  extendedIngredients?: any[];
+  nutrition?: {
+    nutrients: Array<{
+      name: string;
+      amount: number;
+      unit: string;
+    }>;
+  };
+}
+
+export default function RecipeCardScreen() {
+  const [recipe, setRecipe] = useState<RecipeDetail | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const router = useRouter();
+  const params = useLocalSearchParams();
+  const recipeId = params.recipeId as string;
+
+  useEffect(() => {
+    loadRecipeDetail();
+  }, [recipeId]);
+
+  const loadRecipeDetail = async () => {
+    if (!recipeId) {
+      setError('Recipe ID is required');
+      setLoading(false);
+      return;
+    }
+
+    try {
+      setError(null);
+      console.log(`Loading recipe detail for recipe ${recipeId}...`);
+      
+      // Call backend to get full recipe information
+      const response = await fetch(
+        `http://10.3.58.88:8000/recipes/${recipeId}/information?includeNutrition=true`
+      );
+      
+      if (!response.ok) {
+        throw new Error(`Failed to fetch recipe: ${response.statusText}`);
+      }
+      
+      const data = await response.json();
+      console.log('Recipe detail loaded:', data);
+      setRecipe(data);
+    } catch (err: any) {
+      console.error('Error loading recipe detail:', err);
+      setError(err.message || 'Failed to load recipe details');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const getNutrientValue = (name: string) => {
+    if (!recipe?.nutrition?.nutrients) return '-';
+    const nutrient = recipe.nutrition.nutrients.find(n => n.name === name);
+    return nutrient ? `${Math.round(nutrient.amount)}${nutrient.unit}` : '-';
+  };
+
+  if (loading) {
+    return (
+      <View style={styles.centerContainer}>
+        <ActivityIndicator size="large" color="#4CAF50" />
+        <Text style={styles.loadingText}>Loading recipe...</Text>
+      </View>
+    );
+  }
+
+  if (error || !recipe) {
+    return (
+      <View style={styles.centerContainer}>
+        <Text style={styles.errorText}>⚠️</Text>
+        <Text style={styles.errorMessage}>{error || 'Recipe not found'}</Text>
+        <TouchableOpacity style={styles.retryButton} onPress={loadRecipeDetail}>
+          <Text style={styles.retryButtonText}>Try Again</Text>
+        </TouchableOpacity>
+      </View>
+    );
+  }
+
+  return (
+    <View style={styles.container}>
+      {/* Header */}
+      <View style={styles.header}>
+        <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
+          <Text style={styles.backButtonText}>← Back</Text>
+        </TouchableOpacity>
+      </View>
+
+      <ScrollView style={styles.scrollView}>
+        {/* Recipe Image */}
+        {recipe.image && (
+          <Image source={{ uri: recipe.image }} style={styles.recipeImage} />
+        )}
+
+        {/* Recipe Title */}
+        <View style={styles.contentSection}>
+          <Text style={styles.recipeTitle}>{recipe.title}</Text>
+
+          {/* Quick Stats */}
+          <View style={styles.statsRow}>
+            <View style={styles.statBox}>
+              <Text style={styles.statLabel}>Servings</Text>
+              <Text style={styles.statValue}>{recipe.servings}</Text>
+            </View>
+            <View style={styles.statBox}>
+              <Text style={styles.statLabel}>Time</Text>
+              <Text style={styles.statValue}>{recipe.readyInMinutes} min</Text>
+            </View>
+            <View style={styles.statBox}>
+              <Text style={styles.statLabel}>Calories</Text>
+              <Text style={styles.statValue}>{getNutrientValue('Calories')}</Text>
+            </View>
+          </View>
+
+          {/* Nutrition Info */}
+          {recipe.nutrition && (
+            <View style={styles.nutritionSection}>
+              <Text style={styles.sectionTitle}>Nutrition Facts</Text>
+              <View style={styles.nutritionGrid}>
+                <View style={styles.nutritionItem}>
+                  <Text style={styles.nutritionLabel}>Protein</Text>
+                  <Text style={styles.nutritionValue}>{getNutrientValue('Protein')}</Text>
+                </View>
+                <View style={styles.nutritionItem}>
+                  <Text style={styles.nutritionLabel}>Fat</Text>
+                  <Text style={styles.nutritionValue}>{getNutrientValue('Fat')}</Text>
+                </View>
+                <View style={styles.nutritionItem}>
+                  <Text style={styles.nutritionLabel}>Carbs</Text>
+                  <Text style={styles.nutritionValue}>{getNutrientValue('Carbohydrates')}</Text>
+                </View>
+                <View style={styles.nutritionItem}>
+                  <Text style={styles.nutritionLabel}>Fiber</Text>
+                  <Text style={styles.nutritionValue}>{getNutrientValue('Fiber')}</Text>
+                </View>
+              </View>
+            </View>
+          )}
+
+          {/* Ingredients */}
+          {recipe.extendedIngredients && recipe.extendedIngredients.length > 0 && (
+            <View style={styles.section}>
+              <Text style={styles.sectionTitle}>Ingredients</Text>
+              {recipe.extendedIngredients.map((ingredient: any, index: number) => (
+                <View key={index} style={styles.ingredientItem}>
+                  <Text style={styles.ingredientBullet}>•</Text>
+                  <Text style={styles.ingredientText}>{ingredient.original}</Text>
+                </View>
+              ))}
+            </View>
+          )}
+
+          {/* Instructions */}
+          {recipe.analyzedInstructions && recipe.analyzedInstructions.length > 0 && (
+            <View style={styles.section}>
+              <Text style={styles.sectionTitle}>Instructions</Text>
+              {recipe.analyzedInstructions[0].steps.map((step: any, index: number) => (
+                <View key={index} style={styles.instructionStep}>
+                  <View style={styles.stepNumber}>
+                    <Text style={styles.stepNumberText}>{step.number}</Text>
+                  </View>
+                  <Text style={styles.stepText}>{step.step}</Text>
+                </View>
+              ))}
+            </View>
+          )}
+
+          {/* Summary */}
+          {recipe.summary && (
+            <View style={styles.section}>
+              <Text style={styles.sectionTitle}>About This Recipe</Text>
+              <Text style={styles.summaryText}>
+                {recipe.summary.replace(/<[^>]*>/g, '')}
+              </Text>
+            </View>
+          )}
+        </View>
+
+        <View style={styles.bottomPadding} />
+      </ScrollView>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    backgroundColor: '#f5f5f5',
+  },
+  centerContainer: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    backgroundColor: '#f5f5f5',
+    padding: 20,
+  },
+  header: {
+    paddingTop: 60,
+    paddingHorizontal: 20,
+    paddingBottom: 15,
+    backgroundColor: '#fff',
+    borderBottomWidth: 1,
+    borderBottomColor: '#e0e0e0',
+  },
+  backButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  backButtonText: {
+    fontSize: 16,
+    color: '#4CAF50',
+    fontWeight: '600',
+  },
+  scrollView: {
+    flex: 1,
+  },
+  recipeImage: {
+    width: '100%',
+    height: 250,
+    backgroundColor: '#e0e0e0',
+  },
+  contentSection: {
+    padding: 20,
+  },
+  recipeTitle: {
+    fontSize: 24,
+    fontWeight: 'bold',
+    color: '#333',
+    marginBottom: 15,
+  },
+  statsRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-around',
+    backgroundColor: '#fff',
+    borderRadius: 12,
+    padding: 15,
+    marginBottom: 20,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 4,
+    elevation: 3,
+  },
+  statBox: {
+    alignItems: 'center',
+  },
+  statLabel: {
+    fontSize: 12,
+    color: '#999',
+    textTransform: 'uppercase',
+    marginBottom: 5,
+  },
+  statValue: {
+    fontSize: 18,
+    fontWeight: 'bold',
+    color: '#4CAF50',
+  },
+  nutritionSection: {
+    backgroundColor: '#fff',
+    borderRadius: 12,
+    padding: 15,
+    marginBottom: 20,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 4,
+    elevation: 3,
+  },
+  nutritionGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+  },
+  nutritionItem: {
+    width: '48%',
+    padding: 10,
+    backgroundColor: '#f9f9f9',
+    borderRadius: 8,
+    marginTop: 10,
+  },
+  nutritionLabel: {
+    fontSize: 12,
+    color: '#666',
+    marginBottom: 5,
+  },
+  nutritionValue: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: '#333',
+  },
+  section: {
+    backgroundColor: '#fff',
+    borderRadius: 12,
+    padding: 15,
+    marginBottom: 20,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 4,
+    elevation: 3,
+  },
+  sectionTitle: {
+    fontSize: 18,
+    fontWeight: 'bold',
+    color: '#333',
+    marginBottom: 15,
+  },
+  ingredientItem: {
+    flexDirection: 'row',
+    marginBottom: 8,
+  },
+  ingredientBullet: {
+    fontSize: 16,
+    color: '#4CAF50',
+    marginRight: 10,
+    fontWeight: 'bold',
+  },
+  ingredientText: {
+    fontSize: 15,
+    color: '#333',
+    flex: 1,
+  },
+  instructionStep: {
+    flexDirection: 'row',
+    marginBottom: 15,
+  },
+  stepNumber: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    backgroundColor: '#4CAF50',
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginRight: 12,
+  },
+  stepNumberText: {
+    color: '#fff',
+    fontWeight: 'bold',
+    fontSize: 14,
+  },
+  stepText: {
+    flex: 1,
+    fontSize: 15,
+    color: '#333',
+    lineHeight: 22,
+  },
+  summaryText: {
+    fontSize: 15,
+    color: '#666',
+    lineHeight: 22,
+  },
+  loadingText: {
+    marginTop: 10,
+    fontSize: 16,
+    color: '#666',
+  },
+  errorText: {
+    fontSize: 48,
+    marginBottom: 10,
+  },
+  errorMessage: {
+    fontSize: 16,
+    color: '#666',
+    textAlign: 'center',
+    marginBottom: 20,
+  },
+  retryButton: {
+    backgroundColor: '#4CAF50',
+    paddingHorizontal: 30,
+    paddingVertical: 12,
+    borderRadius: 8,
+  },
+  retryButtonText: {
+    color: '#fff',
+    fontSize: 16,
+    fontWeight: '600',
+  },
+  bottomPadding: {
+    height: 30,
+  },
+});

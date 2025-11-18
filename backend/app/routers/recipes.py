@@ -215,6 +215,47 @@ async def get_personalized_recipes(user_id: int, db: Session = Depends(get_db)):
         db.rollback()
         raise HTTPException(status_code=500, detail=f"Internal server error: {str(e)}")
 
+@router.get("/{recipe_id}/information")
+async def get_recipe_information(recipe_id: int, includeNutrition: bool = False):
+    """
+    Get detailed recipe information from Spoonacular API
+    """
+    SPOONACULAR_API_KEY = os.getenv("SPOONACULAR_API_KEY")
+    if not SPOONACULAR_API_KEY:
+        logger.error("Spoonacular API key not configured")
+        raise HTTPException(status_code=500, detail="API key not configured")
+    
+    logger.info(f"Fetching recipe information for recipe {recipe_id}")
+    
+    try:
+        async with httpx.AsyncClient(timeout=25.0) as client:
+            response = await client.get(
+                f"https://api.spoonacular.com/recipes/{recipe_id}/information",
+                params={
+                    "includeNutrition": "true" if includeNutrition else "false",
+                    "apiKey": SPOONACULAR_API_KEY
+                }
+            )
+            
+            if response.status_code != 200:
+                logger.error(f"Spoonacular API error: {response.text}")
+                raise HTTPException(
+                    status_code=response.status_code,
+                    detail=f"Failed to fetch recipe information"
+                )
+            
+            data = response.json()
+            logger.info(f"Successfully fetched recipe {recipe_id}")
+            return data
+            
+    except httpx.TimeoutException:
+        logger.error("Timeout while calling Spoonacular API")
+        raise HTTPException(status_code=504, detail="External API timeout")
+    except Exception as e:
+        logger.error(f"Unexpected error: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+
 @router.get("/user/{user_id}/recipes")
 async def get_user_recipes_bulk(user_id: int, db: Session = Depends(get_db)):
     """Get detailed recipe information for all recipes saved for a user"""
