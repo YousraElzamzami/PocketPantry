@@ -10,6 +10,9 @@ rds_pgsql.py : Initializes the FastAPI app and connects it to the AWS RDS Postgr
 from fastapi import FastAPI
 from db.rds_db import engine, Base
 from db.models import *
+from backend.db.rds_db import engine, Base
+from backend.db.models import *
+
 
 app = FastAPI() 
 

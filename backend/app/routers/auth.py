@@ -8,7 +8,6 @@ from db import models
 from app.routers.auth_helpers import verify_password, create_access_token, get_password_hash, decode_token
 
 
-
 router = APIRouter(prefix="/auth", tags=["auth"])
 
 @router.post("/token", response_model=Token)
