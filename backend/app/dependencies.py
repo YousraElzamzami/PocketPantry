@@ -1,5 +1,5 @@
 from typing import Generator
-from backend.db.rds_db import SessionLocal
+from db.rds_db import SessionLocal
 
 def get_db() -> Generator:
     """Database session dependency"""

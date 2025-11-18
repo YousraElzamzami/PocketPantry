@@ -2,8 +2,8 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 import os
 from dotenv import load_dotenv
-from backend.db.rds_db import engine, Base, SessionLocal
-from backend.app.routers import users, auth, recipes
+from db.rds_db import engine, Base, SessionLocal
+from app.routers import users, auth, recipes
 from sqlalchemy import text
 
 

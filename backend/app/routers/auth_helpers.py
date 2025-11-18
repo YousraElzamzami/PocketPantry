@@ -1,10 +1,12 @@
 from datetime import datetime, timedelta, timezone
+import os
 from typing import Optional
+
 from jose import jwt, JWTError
 from passlib.context import CryptContext
 from fastapi import HTTPException, status
-from backend.app.schemas import TokenData
-import os
+
+from app.schemas import TokenData
 
 # --- Password hashing (no 72-byte limit issues) ---
 pwd_context = CryptContext(schemes=["pbkdf2_sha256"], deprecated="auto")
