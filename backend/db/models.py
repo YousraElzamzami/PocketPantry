@@ -117,3 +117,10 @@ class Recipe(Base):
     prep_time = Column(String)
 
     ingredients = relationship("RecipeIngredients", back_populates="recipe")
+
+# User Recipe Table - stores recommended recipes for each user
+class UserRecipe(Base):
+    __tablename__ = "user_recipe"
+
+    user_id = Column(Integer, primary_key=True)  # No FK constraint - TODO: change this later
+    recipe_ids = Column(Text, nullable=True)  # Comma-separated Spoonacular recipe IDs - Mena: I feel like this will be easier than a row for each recipe

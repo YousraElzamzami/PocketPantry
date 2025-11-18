@@ -11,20 +11,13 @@ import {
   TextInput,
 } from 'react-native';
 import { useRouter, useLocalSearchParams } from 'expo-router';
-import { fetchRecipes } from '../src/services/api';
 
 interface Recipe {
   id: number;
   title: string;
   image?: string;
   imageType?: string;
-  nutrition?: {
-    nutrients: Array<{
-      name: string;
-      amount: number;
-      unit: string;
-    }>;
-  };
+  description?: string;
 }
 
 export default function RecipesScreen() {
@@ -37,84 +30,37 @@ export default function RecipesScreen() {
   const userId = params.userId as string;
 
   const loadRecipes = async () => {
+    if (!userId) {
+      setError('User ID is required');
+      setLoading(false);
+      return;
+    }
+
     try {
       setError(null);
-      console.log('Loading test recipes...');
+      console.log(`Loading recipes for user ${userId}...`);
       
-      // Simulate API delay
-      await new Promise(resolve => setTimeout(resolve, 1000));
+      // Call backend to get personalized recipes based on user preferences
+      const response = await fetch(`http://10.3.58.88:8000/recipes/personalized/${userId}`);
       
-      // Fake test recipe data
-      const testRecipes: Recipe[] = [
-        {
-          id: 1,
-          title: 'Grilled Chicken Salad',
-          image: 'https://img.spoonacular.com/recipes/654959-312x231.jpg',
-          nutrition: {
-            nutrients: [
-              { name: 'Fat', amount: 12.5, unit: 'g' },
-              { name: 'Carbohydrates', amount: 15.3, unit: 'g' },
-              { name: 'Protein', amount: 35.2, unit: 'g' },
-              { name: 'Calories', amount: 320, unit: '' },
-            ],
-          },
-        },
-        {
-          id: 2,
-          title: 'Vegetarian Buddha Bowl',
-          image: 'https://img.spoonacular.com/recipes/716429-312x231.jpg',
-          nutrition: {
-            nutrients: [
-              { name: 'Fat', amount: 18.2, unit: 'g' },
-              { name: 'Carbohydrates', amount: 45.8, unit: 'g' },
-              { name: 'Protein', amount: 12.5, unit: 'g' },
-              { name: 'Calories', amount: 380, unit: '' },
-            ],
-          },
-        },
-        {
-          id: 3,
-          title: 'Salmon with Roasted Vegetables',
-          image: 'https://img.spoonacular.com/recipes/648279-312x231.jpg',
-          nutrition: {
-            nutrients: [
-              { name: 'Fat', amount: 22.1, unit: 'g' },
-              { name: 'Carbohydrates', amount: 12.4, unit: 'g' },
-              { name: 'Protein', amount: 38.6, unit: 'g' },
-              { name: 'Calories', amount: 420, unit: '' },
-            ],
-          },
-        },
-        {
-          id: 4,
-          title: 'Quinoa Power Bowl',
-          image: 'https://img.spoonacular.com/recipes/655806-312x231.jpg',
-          nutrition: {
-            nutrients: [
-              { name: 'Fat', amount: 14.5, unit: 'g' },
-              { name: 'Carbohydrates', amount: 52.3, unit: 'g' },
-              { name: 'Protein', amount: 18.7, unit: 'g' },
-              { name: 'Calories', amount: 410, unit: '' },
-            ],
-          },
-        },
-        {
-          id: 5,
-          title: 'Mediterranean Pasta',
-          image: 'https://img.spoonacular.com/recipes/654897-312x231.jpg',
-          nutrition: {
-            nutrients: [
-              { name: 'Fat', amount: 16.8, unit: 'g' },
-              { name: 'Carbohydrates', amount: 58.2, unit: 'g' },
-              { name: 'Protein', amount: 14.3, unit: 'g' },
-              { name: 'Calories', amount: 450, unit: '' },
-            ],
-          },
-        },
-      ];
+      if (!response.ok) {
+        throw new Error(`Failed to fetch recipes: ${response.statusText}`);
+      }
       
-      console.log('Test recipes loaded:', testRecipes.length);
-      setRecipes(testRecipes);
+      const data = await response.json();
+      console.log('User recipes loaded:', data);
+      
+      // Map the recipes to include a description from summary or create a default one
+      const recipesWithDescription = data.recipes.map((recipe: any) => ({
+        id: recipe.id,
+        title: recipe.title,
+        image: recipe.image,
+        description: recipe.summary 
+          ? recipe.summary.replace(/<[^>]*>/g, '').substring(0, 150) + '...' 
+          : `A delicious recipe personalized for you based on your preferences.`,
+      }));
+      
+      setRecipes(recipesWithDescription);
     } catch (err: any) {
       console.error('Error loading recipes:', err);
       setError(err.message || 'Failed to load recipes');
@@ -131,14 +77,6 @@ export default function RecipesScreen() {
   const onRefresh = () => {
     setRefreshing(true);
     loadRecipes();
-  };
-
-  const getNutrientValue = (recipe: Recipe, nutrientName: string): string => {
-    if (!recipe.nutrition?.nutrients) return 'N/A';
-    const nutrient = recipe.nutrition.nutrients.find(
-      (n) => n.name.toLowerCase() === nutrientName.toLowerCase()
-    );
-    return nutrient ? `${nutrient.amount.toFixed(1)}${nutrient.unit}` : 'N/A';
   };
 
   if (loading && !refreshing) {
@@ -207,34 +145,11 @@ export default function RecipesScreen() {
                   {recipe.title}
                 </Text>
 
-                {/* Nutritional Info */}
-                {recipe.nutrition && (
-                  <View style={styles.nutritionContainer}>
-                    <View style={styles.nutritionItem}>
-                      <Text style={styles.nutritionLabel}>Fat</Text>
-                      <Text style={styles.nutritionValue}>
-                        {getNutrientValue(recipe, 'fat')}
-                      </Text>
-                    </View>
-                    <View style={styles.nutritionItem}>
-                      <Text style={styles.nutritionLabel}>Carbs</Text>
-                      <Text style={styles.nutritionValue}>
-                        {getNutrientValue(recipe, 'carbohydrates')}
-                      </Text>
-                    </View>
-                    <View style={styles.nutritionItem}>
-                      <Text style={styles.nutritionLabel}>Protein</Text>
-                      <Text style={styles.nutritionValue}>
-                        {getNutrientValue(recipe, 'protein')}
-                      </Text>
-                    </View>
-                    <View style={styles.nutritionItem}>
-                      <Text style={styles.nutritionLabel}>Calories</Text>
-                      <Text style={styles.nutritionValue}>
-                        {getNutrientValue(recipe, 'calories')}
-                      </Text>
-                    </View>
-                  </View>
+                {/* Description */}
+                {recipe.description && (
+                  <Text style={styles.recipeDescription} numberOfLines={3}>
+                    {recipe.description}
+                  </Text>
                 )}
               </View>
 

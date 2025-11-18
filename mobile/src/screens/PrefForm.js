@@ -21,29 +21,34 @@ export default function PrefForm() {
   
   // Dietary restrictions options
   const dietOptions = [
+    'Gluten Free',
+    'Ketogenic',
     'Vegetarian',
+    'Lacto-Vegetarian',
+    'Ovo-Vegetarian',
     'Vegan',
-    'Gluten-Free',
-    'Dairy-Free',
-    'Keto',
+    'Pescetarian',
     'Paleo',
-    'Pescatarian',
-    'Halal',
-    'Kosher',
+    'Primal',
+    'Low FODMAP',
+    'Whole30',
     'None',
   ];
 
   // Allergy options
   const allergyOptions = [
-    'Peanuts',
-    'Tree Nuts',
     'Dairy',
-    'Eggs',
-    'Soy',
-    'Wheat',
-    'Fish',
-    'Shellfish',
+    'Egg',
+    'Gluten',
+    'Grain',
+    'Peanut',
+    'Seafood',
     'Sesame',
+    'Shellfish',
+    'Soy',
+    'Sulfite',
+    'Tree Nut',
+    'Wheat',
     'None',
   ];
 
