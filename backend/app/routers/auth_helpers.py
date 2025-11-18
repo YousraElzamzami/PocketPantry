@@ -28,13 +28,24 @@ def create_access_token(*, user_id: int, email: str, expires_minutes: Optional[i
     payload = {"sub": str(user_id), "email": email, "exp": expire}
     return jwt.encode(payload, JWT_SECRET, algorithm=JWT_ALGORITHM)
 
+
 def decode_token(token: str) -> TokenData:
     try:
         payload = jwt.decode(token, JWT_SECRET, algorithms=[JWT_ALGORITHM])
         sub = payload.get("sub")
         email = payload.get("email")
+
         if not sub or not email:
+            # missing or malformed claims
             raise JWTError("missing claims")
+
+        # Map into your Pydantic schema
         return TokenData(user_id=int(sub), email=email)
+
     except JWTError:
-        raise HTTPExcept
+        # Make sure this is HTTPException, not the truncated `HTTPExcept`
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid or expired token",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
