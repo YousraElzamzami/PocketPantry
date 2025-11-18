@@ -6,6 +6,7 @@ models.py : Defines ORM models (tables) for PocketPantry using SQLAlchemy.
 """
 from sqlalchemy import Column, Integer, String, Date, Float, ForeignKey
 from sqlalchemy.orm import relationship
+
 from .rds_db import Base
 
 

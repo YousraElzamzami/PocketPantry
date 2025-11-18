@@ -17,6 +17,7 @@ import ImpactCard from '../components/ImpactCard';
 import BottomNav from '../components/BottomNav';
 import AddItemModal from '../components/AddItemModal';
 import { styles } from '../styles/homeStyles';
+import { Platform } from 'react-native';
 
 export default function HomeScreen() {
   const [expiringItems, setExpiringItems] = useState([
@@ -32,10 +33,45 @@ export default function HomeScreen() {
 
   const [isModalVisible, setIsModalVisible] = useState(false);
 
-  const handleAddItem = (newItem) => {
-    setExpiringItems([...expiringItems, newItem]);
-    setIsModalVisible(false);
-    Alert.alert('Success', `${newItem.name} added to your pantry!`);
+  const handleAddItem = async (newItem) => {
+    try {
+      //Determine the correct URL based on device
+      const baseUrl = Platform.OS === 'android' ? 'http://10.0.2.2:8000' : 'http://127.0.0.1:8000';
+      
+      //Send the data to  backend
+      const response = await fetch(`${baseUrl}/pantry/add`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          user_id: 3,           // Hardcoded user ID for now
+          item_name: newItem.name,
+          expiration_date: newItem.expirationDate
+        }),
+      });
+
+      const data = await response.json();
+
+      if (response.ok) {
+        //If Backend succeeds, update the UI
+        const itemForUI = {
+            ...newItem,
+            id: data.pantry_id || newItem.id 
+        };
+
+        setExpiringItems([...expiringItems, itemForUI]);
+        setIsModalVisible(false);
+        Alert.alert('Success', `${newItem.name} saved to database!`);
+      } else {
+        Alert.alert('Error', 'Backend rejected the item');
+        console.log(data);
+      }
+
+    } catch (error) {
+      console.error("Network Error:", error);
+      Alert.alert('Connection Error', 'Is your backend server running?');
+    }
   };
 
   const handleDeleteItem = (itemId) => {
