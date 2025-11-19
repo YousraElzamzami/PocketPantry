@@ -4,7 +4,7 @@ models.py : Defines ORM models (tables) for PocketPantry using SQLAlchemy.
 - Each class maps directly to a table in the AWS RDS PostgreSQL database.
 
 """
-from sqlalchemy import Column, Integer, String, Date, Float, ForeignKey
+from sqlalchemy import Column, Integer, String, Date, Float, ForeignKey, Text
 from sqlalchemy.orm import relationship
 
 from .rds_db import Base
@@ -22,6 +22,20 @@ class User(Base):
     pantry_items = relationship("PantryItem", back_populates="user")
     allergies = relationship("Allergy", back_populates="user")
     restrictions = relationship("UserRestriction", back_populates="user")
+
+# Temporary User Preferences Table - stores all form data
+class TempUserPreferences(Base):
+    __tablename__ = "temp_user_preferences"
+    
+    user_id = Column(Integer, primary_key=True, nullable=False)
+    diet_type = Column(Text, nullable=True)  # Comma-separated
+    allergy_type = Column(Text, nullable=True)  # Comma-separated
+    favorite_ingredients = Column(Text, nullable=True)  # Comma-separated
+    disliked_ingredients = Column(Text, nullable=True)  # Comma-separated
+    max_calories = Column(Integer, nullable=True)
+    min_fat = Column(Integer, nullable=True)
+    min_carbs = Column(Integer, nullable=True)
+    min_protein = Column(Integer, nullable=True)
 
 # User Restriction Table 
 class UserRestriction(Base):
@@ -104,3 +118,10 @@ class Recipe(Base):
     prep_time = Column(String)
 
     ingredients = relationship("RecipeIngredients", back_populates="recipe")
+
+# User Recipe Table - stores recommended recipes for each user
+class UserRecipe(Base):
+    __tablename__ = "user_recipe"
+
+    user_id = Column(Integer, primary_key=True)  # No FK constraint - TODO: change this later
+    recipe_ids = Column(Text, nullable=True)  # Comma-separated Spoonacular recipe IDs - Mena: I feel like this will be easier than a row for each recipe

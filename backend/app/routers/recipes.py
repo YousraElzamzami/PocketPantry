@@ -1,6 +1,12 @@
-from fastapi import APIRouter
+from fastapi import APIRouter, HTTPException, Depends
+from sqlalchemy.orm import Session
 import httpx
 import os
+import logging
+from db import models
+from app.dependencies import get_db
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(
     prefix="/recipes",
@@ -9,17 +15,309 @@ router = APIRouter(
 
 SPOONACULAR_API_KEY = os.getenv("SPOONACULAR_API_KEY")
 
+@router.get("/test")
+async def test_endpoint():
+    """Test endpoint that returns mock data immediately"""
+    return {
+        "results": [
+            {"id": 1, "title": "Test Recipe 1"},
+            {"id": 2, "title": "Test Recipe 2"},
+            {"id": 3, "title": "Test Recipe 3"}
+        ]
+    }
+
 @router.get("/search")
 async def search_recipes(query: str = "pasta", maxFat: int = 25, number: int = 2):
     """Search for recipes from Spoonacular API based on query parameters"""
-    async with httpx.AsyncClient() as client:
-        response = await client.get(
-            f"https://api.spoonacular.com/recipes/complexSearch",
-            params={
-                "query": query,
-                "maxFat": maxFat,
-                "number": number,
-                "apiKey": SPOONACULAR_API_KEY
+    
+    # Validate API key
+    if not SPOONACULAR_API_KEY:
+        logger.error("SPOONACULAR_API_KEY is not set")
+        raise HTTPException(status_code=500, detail="API key not configured")
+    
+    logger.info(f"Searching recipes: query={query}, maxFat={maxFat}, number={number}")
+    
+    try:
+        # Set a 25-second timeout for external API calls
+        async with httpx.AsyncClient(timeout=25.0) as client:
+            logger.info("Making request to Spoonacular API...")
+            response = await client.get(
+                f"https://api.spoonacular.com/recipes/complexSearch",
+                params={
+                    "query": query,
+                    "maxFat": maxFat,
+                    "number": number,
+                    "apiKey": SPOONACULAR_API_KEY
+                }
+            )
+            
+            logger.info(f"Spoonacular API response status: {response.status_code}")
+            
+            if response.status_code != 200:
+                logger.error(f"Spoonacular API error: {response.text}")
+                raise HTTPException(
+                    status_code=response.status_code,
+                    detail=f"Spoonacular API error: {response.text}"
+                )
+            
+            data = response.json()
+            logger.info(f"Successfully retrieved {len(data.get('results', []))} recipes")
+            return data
+            
+    except httpx.TimeoutException:
+        logger.error("Timeout while calling Spoonacular API")
+        raise HTTPException(status_code=504, detail="External API timeout")
+    except httpx.RequestError as e:
+        logger.error(f"Request error: {str(e)}")
+        raise HTTPException(status_code=502, detail=f"Failed to connect to recipe API: {str(e)}")
+    except Exception as e:
+        logger.error(f"Unexpected error: {str(e)}")
+        raise HTTPException(status_code=500, detail=f"Internal server error: {str(e)}")
+
+@router.get("/personalized/{user_id}")
+async def get_personalized_recipes(user_id: int, db: Session = Depends(get_db)):
+    """Get personalized recipes based on user preferences and save to user_recipe table"""
+    
+    # Validate API key
+    if not SPOONACULAR_API_KEY:
+        logger.error("SPOONACULAR_API_KEY is not set")
+        raise HTTPException(status_code=500, detail="API key not configured")
+    
+    # Fetch user preferences
+    user_prefs = db.query(models.TempUserPreferences).filter(
+        models.TempUserPreferences.user_id == user_id
+    ).first()
+    
+    if not user_prefs:
+        logger.warning(f"No preferences found for user {user_id}")
+        # Return default recipes if no preferences
+        user_prefs = models.TempUserPreferences(user_id=user_id)
+    
+    logger.info(f"Fetching personalized recipes for user {user_id}")
+    
+    # Build query parameters based on user preferences
+    params = {
+        "instructionsRequired": "true",
+        "ignorePantry": "false",
+        "sort": "random",
+        "number": 5,
+        "addRecipeInformation": "true",
+        "addRecipeInstructions": "true",
+        "addRecipeNutrition": "true",
+        "apiKey": SPOONACULAR_API_KEY
+    }
+    
+    # Add diet type if specified (comma-separated is OK)
+    if user_prefs.diet_type:
+        # Remove 'None' if present and clean up
+        diets = [d.strip() for d in user_prefs.diet_type.split(',') if d.strip().lower() != 'none']
+        if diets:
+            params["diet"] = ','.join(diets)
+            logger.info(f"Using diet filter: {params['diet']}")
+    
+    # Add intolerances (allergies) if specified (comma-separated is OK for this param)
+    if user_prefs.allergy_type:
+        # Remove 'None' if present and clean up
+        allergies = [a.strip() for a in user_prefs.allergy_type.split(',') if a.strip().lower() != 'none']
+        if allergies:
+            params["intolerances"] = ','.join(allergies)
+            logger.info(f"Using intolerances filter: {params['intolerances']}")
+    
+    # Add favorite ingredients if specified
+    if user_prefs.favorite_ingredients:
+        params["includeIngredients"] = user_prefs.favorite_ingredients
+    
+    # Add disliked ingredients if specified
+    if user_prefs.disliked_ingredients:
+        params["excludeIngredients"] = user_prefs.disliked_ingredients
+    
+    # Add nutritional constraints if specified
+    if user_prefs.max_calories:
+        params["maxCalories"] = user_prefs.max_calories
+    if user_prefs.min_fat:
+        params["minFat"] = user_prefs.min_fat
+    if user_prefs.min_carbs:
+        params["minCarbs"] = user_prefs.min_carbs
+    if user_prefs.min_protein:
+        params["minProtein"] = user_prefs.min_protein
+    
+    logger.info(f"Final Spoonacular API params: {params}")
+    print("\n" + "="*80)
+    print("SPOONACULAR API REQUEST")
+    print("="*80)
+    print(f"Parameters: {params}")
+    print("="*80 + "\n")
+    
+    try:
+        # Call Spoonacular API
+        async with httpx.AsyncClient(timeout=25.0) as client:
+            response = await client.get(
+                "https://api.spoonacular.com/recipes/complexSearch",
+                params=params
+            )
+            
+            logger.info(f"Spoonacular API response status: {response.status_code}")
+            logger.info(f"Spoonacular API URL: {response.url}")
+            print(f"\nFull API URL: {response.url}\n")
+            
+            if response.status_code != 200:
+                logger.error(f"Spoonacular API error: {response.text}")
+                raise HTTPException(
+                    status_code=response.status_code,
+                    detail=f"Spoonacular API error: {response.text}"
+                )
+            
+            data = response.json()
+            recipes = data.get('results', [])
+            logger.info(f"Retrieved {len(recipes)} personalized recipes")
+            
+            # If no recipes found, log the full response for debugging
+            if len(recipes) == 0:
+                logger.warning(f"No recipes found! Full API response: {data}")
+            
+            # Extract recipe IDs and join as comma-separated string
+            recipe_ids = [str(recipe['id']) for recipe in recipes]
+            recipe_ids_str = ','.join(recipe_ids)
+            
+            # Check if user already has recipes saved
+            existing = db.query(models.UserRecipe).filter(
+                models.UserRecipe.user_id == user_id
+            ).first()
+            
+            if existing:
+                # Update existing row
+                existing.recipe_ids = recipe_ids_str
+            else:
+                # Create new row
+                user_recipe = models.UserRecipe(
+                    user_id=user_id,
+                    recipe_ids=recipe_ids_str
+                )
+                db.add(user_recipe)
+            
+            db.commit()
+            logger.info(f"Saved {len(recipes)} recipe IDs to user_recipe table: {recipe_ids_str}")
+            
+            return {
+                "user_id": user_id,
+                "recipes": recipes,
+                "count": len(recipes)
             }
-        )
-        return response.json()
+            
+    except httpx.TimeoutException:
+        logger.error("Timeout while calling Spoonacular API")
+        raise HTTPException(status_code=504, detail="External API timeout")
+    except httpx.RequestError as e:
+        logger.error(f"Request error: {str(e)}")
+        raise HTTPException(status_code=502, detail=f"Failed to connect to recipe API: {str(e)}")
+    except Exception as e:
+        logger.error(f"Unexpected error: {str(e)}")
+        db.rollback()
+        raise HTTPException(status_code=500, detail=f"Internal server error: {str(e)}")
+
+@router.get("/{recipe_id}/information")
+async def get_recipe_information(recipe_id: int, includeNutrition: bool = False):
+    """
+    Get detailed recipe information from Spoonacular API
+    """
+    SPOONACULAR_API_KEY = os.getenv("SPOONACULAR_API_KEY")
+    if not SPOONACULAR_API_KEY:
+        logger.error("Spoonacular API key not configured")
+        raise HTTPException(status_code=500, detail="API key not configured")
+    
+    logger.info(f"Fetching recipe information for recipe {recipe_id}")
+    
+    try:
+        async with httpx.AsyncClient(timeout=25.0) as client:
+            response = await client.get(
+                f"https://api.spoonacular.com/recipes/{recipe_id}/information",
+                params={
+                    "includeNutrition": "true" if includeNutrition else "false",
+                    "apiKey": SPOONACULAR_API_KEY
+                }
+            )
+            
+            if response.status_code != 200:
+                logger.error(f"Spoonacular API error: {response.text}")
+                raise HTTPException(
+                    status_code=response.status_code,
+                    detail=f"Failed to fetch recipe information"
+                )
+            
+            data = response.json()
+            logger.info(f"Successfully fetched recipe {recipe_id}")
+            return data
+            
+    except httpx.TimeoutException:
+        logger.error("Timeout while calling Spoonacular API")
+        raise HTTPException(status_code=504, detail="External API timeout")
+    except Exception as e:
+        logger.error(f"Unexpected error: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.get("/user/{user_id}/recipes")
+async def get_user_recipes_bulk(user_id: int, db: Session = Depends(get_db)):
+    """Get detailed recipe information for all recipes saved for a user"""
+    
+    # Validate API key
+    if not SPOONACULAR_API_KEY:
+        logger.error("SPOONACULAR_API_KEY is not set")
+        raise HTTPException(status_code=500, detail="API key not configured")
+    
+    # Fetch recipe IDs from user_recipe table
+    user_recipes = db.query(models.UserRecipe).filter(
+        models.UserRecipe.user_id == user_id
+    ).all()
+    
+    if not user_recipes:
+        logger.warning(f"No recipes found for user {user_id}")
+        return {
+            "user_id": user_id,
+            "recipes": [],
+            "count": 0
+        }
+    
+    # Extract recipe IDs
+    recipe_ids = [str(ur.recipe_id) for ur in user_recipes]
+    ids_param = ",".join(recipe_ids)
+    
+    logger.info(f"Fetching bulk recipe info for user {user_id}, recipe IDs: {ids_param}")
+    
+    try:
+        # Call Spoonacular informationBulk endpoint
+        async with httpx.AsyncClient(timeout=25.0) as client:
+            response = await client.get(
+                "https://api.spoonacular.com/recipes/informationBulk",
+                params={
+                    "ids": ids_param,
+                    "includeNutrition": "true",
+                    "apiKey": SPOONACULAR_API_KEY
+                }
+            )
+            
+            if response.status_code != 200:
+                logger.error(f"Spoonacular API error: {response.text}")
+                raise HTTPException(
+                    status_code=response.status_code,
+                    detail=f"Spoonacular API error: {response.text}"
+                )
+            
+            recipes = response.json()
+            logger.info(f"Retrieved detailed info for {len(recipes)} recipes")
+            
+            return {
+                "user_id": user_id,
+                "recipes": recipes,
+                "count": len(recipes)
+            }
+            
+    except httpx.TimeoutException:
+        logger.error("Timeout while calling Spoonacular API")
+        raise HTTPException(status_code=504, detail="External API timeout")
+    except httpx.RequestError as e:
+        logger.error(f"Request error: {str(e)}")
+        raise HTTPException(status_code=502, detail=f"Failed to connect to recipe API: {str(e)}")
+    except Exception as e:
+        logger.error(f"Unexpected error: {str(e)}")
+        raise HTTPException(status_code=500, detail=f"Internal server error: {str(e)}")

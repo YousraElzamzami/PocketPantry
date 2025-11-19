@@ -19,3 +19,20 @@ class Token(BaseModel):
 class TokenData(BaseModel):
     user_id: int | None = None
     email: EmailStr | None = None
+
+# User Preferences schemas
+class UserPreferences(BaseModel):
+    user_id: Optional[int] = None
+    dietary_restrictions: list[str] = []
+    allergies: list[str] = []
+    favorite_ingredients: list[str] = []
+    disliked_ingredients: list[str] = []
+    min_calories: Optional[int] = None
+    min_fat: Optional[int] = None
+    min_carbs: Optional[int] = None
+    min_protein: Optional[int] = None
+
+
+class UserPreferencesResponse(BaseModel):
+    message: str
+    preferences: UserPreferences

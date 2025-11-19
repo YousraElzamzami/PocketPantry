@@ -9,82 +9,108 @@ import {
   Alert,
   ActivityIndicator,
 } from 'react-native';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 
 // TODO: Replace with actual API URL from your api.js service
 const API_URL = 'http://10.3.58.88:8000';
 
 export default function PrefForm() {
+  // Get userId from route params
+  const { userId } = useLocalSearchParams();
+  const router = useRouter();
+  
   // Dietary restrictions options
   const dietOptions = [
+    'Gluten Free',
+    'Ketogenic',
     'Vegetarian',
+    'Lacto-Vegetarian',
+    'Ovo-Vegetarian',
     'Vegan',
-    'Gluten-Free',
-    'Dairy-Free',
-    'Keto',
+    'Pescetarian',
     'Paleo',
-    'Pescatarian',
-    'Halal',
-    'Kosher',
+    'Primal',
+    'Low FODMAP',
+    'Whole30',
+    'None',
   ];
 
   // Allergy options
   const allergyOptions = [
-    'Peanuts',
-    'Tree Nuts',
     'Dairy',
-    'Eggs',
-    'Soy',
-    'Wheat',
-    'Fish',
-    'Shellfish',
+    'Egg',
+    'Gluten',
+    'Grain',
+    'Peanut',
+    'Seafood',
     'Sesame',
+    'Shellfish',
+    'Soy',
+    'Sulfite',
+    'Tree Nut',
+    'Wheat',
+    'None',
   ];
 
   // Form state
   const [selectedDiets, setSelectedDiets] = useState([]);
   const [selectedAllergies, setSelectedAllergies] = useState([]);
-  const [favoriteCuisines, setFavoriteCuisines] = useState([]);
+  const [favoriteIngredients, setFavoriteIngredients] = useState([]);
   const [dislikedIngredients, setDislikedIngredients] = useState([]);
-  const [currentCuisine, setCurrentCuisine] = useState('');
+  const [currentFavorite, setCurrentFavorite] = useState('');
   const [currentDisliked, setCurrentDisliked] = useState('');
   const [nutritionalLimits, setNutritionalLimits] = useState({
-    maxCalories: '',
-    maxFat: '',
-    maxCarbs: '',
-    maxProtein: '',
+    minCalories: '',
+    minFat: '',
+    minCarbs: '',
+    minProtein: '',
   });
 
   const [loading, setLoading] = useState(false);
 
   // Toggle diet selection
   const toggleDiet = (diet) => {
-    setSelectedDiets(prev => 
-      prev.includes(diet) 
-        ? prev.filter(d => d !== diet)
-        : [...prev, diet]
-    );
+    if (diet === 'None') {
+      // If 'None' is selected, clear all other selections
+      setSelectedDiets(prev => prev.includes('None') ? [] : ['None']);
+    } else {
+      // If any other option is selected, remove 'None' and toggle the option
+      setSelectedDiets(prev => {
+        const withoutNone = prev.filter(d => d !== 'None');
+        return withoutNone.includes(diet)
+          ? withoutNone.filter(d => d !== diet)
+          : [...withoutNone, diet];
+      });
+    }
   };
 
   // Toggle allergy selection
   const toggleAllergy = (allergy) => {
-    setSelectedAllergies(prev => 
-      prev.includes(allergy)
-        ? prev.filter(a => a !== allergy)
-        : [...prev, allergy]
-    );
-  };
-
-  // Add favorite cuisine
-  const addCuisine = () => {
-    if (currentCuisine.trim() && !favoriteCuisines.includes(currentCuisine.trim())) {
-      setFavoriteCuisines([...favoriteCuisines, currentCuisine.trim()]);
-      setCurrentCuisine('');
+    if (allergy === 'None') {
+      // If 'None' is selected, clear all other selections
+      setSelectedAllergies(prev => prev.includes('None') ? [] : ['None']);
+    } else {
+      // If any other option is selected, remove 'None' and toggle the option
+      setSelectedAllergies(prev => {
+        const withoutNone = prev.filter(a => a !== 'None');
+        return withoutNone.includes(allergy)
+          ? withoutNone.filter(a => a !== allergy)
+          : [...withoutNone, allergy];
+      });
     }
   };
 
-  // Remove favorite cuisine
-  const removeCuisine = (cuisine) => {
-    setFavoriteCuisines(favoriteCuisines.filter(i => i !== cuisine));
+  // Add favorite ingredient
+  const addFavorite = () => {
+    if (currentFavorite.trim() && !favoriteIngredients.includes(currentFavorite.trim())) {
+      setFavoriteIngredients([...favoriteIngredients, currentFavorite.trim()]);
+      setCurrentFavorite('');
+    }
+  };
+
+  // Remove favorite ingredient
+  const removeFavorite = (ingredient) => {
+    setFavoriteIngredients(favoriteIngredients.filter(i => i !== ingredient));
   };
 
   // Add disliked ingredient
@@ -113,28 +139,29 @@ export default function PrefForm() {
     setLoading(true);
 
     try {
-      console.log('=== SUBMITTING PREFERENCES ===');
-      const preferencesData = {
-        dietary_restrictions: selectedDiets,
-        allergies: selectedAllergies,
-        favorite_cuisines: favoriteCuisines,
-        disliked_ingredients: dislikedIngredients,
-        max_calories: nutritionalLimits.maxCalories ? parseInt(nutritionalLimits.maxCalories) : null,
-        max_fat: nutritionalLimits.maxFat ? parseInt(nutritionalLimits.maxFat) : null,
-        max_carbs: nutritionalLimits.maxCarbs ? parseInt(nutritionalLimits.maxCarbs) : null,
-        max_protein: nutritionalLimits.maxProtein ? parseInt(nutritionalLimits.maxProtein) : null,
-      };
-      
-      console.log('Preferences data:', JSON.stringify(preferencesData, null, 2));
-      console.log('Sending to:', `${API_URL}/users/preferences`);
+      // const token = await SecureStore.getItemAsync('userToken');
+      const token = 'placeholder-auth-token';
 
+      
       const response = await fetch(`${API_URL}/users/preferences`, {
         method: 'POST',
         headers: {
           'Accept': 'application/json',
           'Content-Type': 'application/json',
+          // TODO: Add actual authentication header
+          'Authorization': `Bearer ${token}`,
         },
-        body: JSON.stringify(preferencesData),
+        body: JSON.stringify({
+          user_id: parseInt(userId),
+          dietary_restrictions: selectedDiets,
+          allergies: selectedAllergies,
+          favorite_ingredients: favoriteIngredients,
+          disliked_ingredients: dislikedIngredients,
+          min_calories: nutritionalLimits.minCalories ? parseInt(nutritionalLimits.minCalories) : null,
+          min_fat: nutritionalLimits.minFat ? parseInt(nutritionalLimits.minFat) : null,
+          min_carbs: nutritionalLimits.minCarbs ? parseInt(nutritionalLimits.minCarbs) : null,
+          min_protein: nutritionalLimits.minProtein ? parseInt(nutritionalLimits.minProtein) : null,
+        })
       });
 
       if (!response.ok) {
@@ -142,12 +169,14 @@ export default function PrefForm() {
       }
 
       const data = await response.json();
-      console.log('Preferences saved:', data);
+      console.log('\n' + '='.repeat(50));
+      console.log('PREFERENCES SAVED SUCCESSFULLY');
+      console.log('='.repeat(50));
+      console.log('Response from backend:', JSON.stringify(data, null, 2));
+      console.log('='.repeat(50) + '\n');
       
-      Alert.alert('Success', 'Your preferences have been saved!');
-      
-      // TODO: Navigate to another screen or update app state
-      // navigation.navigate('Home');
+      // Navigate to recipes page immediately
+      router.push(`/recipes?userId=${userId}`);
       
     } catch (error) {
       console.error('Error saving preferences:', error);
@@ -169,7 +198,8 @@ export default function PrefForm() {
   return (
     <ScrollView style={styles.container}>
       <View style={styles.formContainer}>
-        <Text style={styles.title}>User Preferences</Text>
+        <Text style={styles.title}>User {userId}'s Preferences</Text>
+        <Text style={styles.subtitle}>Tell us about your dietary preferences</Text>
 
         {/* Dietary Restrictions */}
         <View style={styles.inputGroup}>
@@ -219,30 +249,30 @@ export default function PrefForm() {
           </View>
         </View>
 
-        {/* Favorite Cuisines */}
+        {/* Favorite Ingredients */}
         <View style={styles.inputGroup}>
-          <Text style={styles.label}>Favorite Cuisines</Text>
+          <Text style={styles.label}>Favorite Ingredients</Text>
           <View style={styles.tagInputContainer}>
             <TextInput
               style={styles.tagInput}
-              placeholder="Type a cuisine and press Add"
-              value={currentCuisine}
-              onChangeText={setCurrentCuisine}
-              onSubmitEditing={addCuisine}
+              placeholder="Type an ingredient and press Add"
+              value={currentFavorite}
+              onChangeText={setCurrentFavorite}
+              onSubmitEditing={addFavorite}
               returnKeyType="done"
             />
             <TouchableOpacity 
               style={styles.addButton}
-              onPress={addCuisine}
+              onPress={addFavorite}
             >
               <Text style={styles.addButtonText}>Add</Text>
             </TouchableOpacity>
           </View>
           <View style={styles.tagsContainer}>
-            {favoriteCuisines.map((cuisine, index) => (
+            {favoriteIngredients.map((ingredient, index) => (
               <View key={index} style={styles.tag}>
-                <Text style={styles.tagText}>{cuisine}</Text>
-                <TouchableOpacity onPress={() => removeCuisine(cuisine)}>
+                <Text style={styles.tagText}>{ingredient}</Text>
+                <TouchableOpacity onPress={() => removeFavorite(ingredient)}>
                   <Text style={styles.tagRemove}>×</Text>
                 </TouchableOpacity>
               </View>
@@ -290,19 +320,19 @@ export default function PrefForm() {
             <TextInput
               style={styles.input}
               placeholder="e.g., 500"
-              value={nutritionalLimits.maxCalories}
-              onChangeText={(text) => updateNutritionalLimit('maxCalories', text)}
+              value={nutritionalLimits.minCalories}
+              onChangeText={(text) => updateNutritionalLimit('minCalories', text)}
               keyboardType="numeric"
             />
           </View>
 
           <View style={styles.halfInputGroup}>
-            <Text style={styles.label}>Max Fat (g)</Text>
+            <Text style={styles.label}>Min Fat (g)</Text>
             <TextInput
               style={styles.input}
               placeholder="e.g., 25"
-              value={nutritionalLimits.maxFat}
-              onChangeText={(text) => updateNutritionalLimit('maxFat', text)}
+              value={nutritionalLimits.minFat}
+              onChangeText={(text) => updateNutritionalLimit('minFat', text)}
               keyboardType="numeric"
             />
           </View>
@@ -310,23 +340,23 @@ export default function PrefForm() {
 
         <View style={styles.row}>
           <View style={styles.halfInputGroup}>
-            <Text style={styles.label}>Max Carbs (g)</Text>
+            <Text style={styles.label}>Min Carbs (g)</Text>
             <TextInput
               style={styles.input}
               placeholder="e.g., 50"
-              value={nutritionalLimits.maxCarbs}
-              onChangeText={(text) => updateNutritionalLimit('maxCarbs', text)}
+              value={nutritionalLimits.minCarbs}
+              onChangeText={(text) => updateNutritionalLimit('minCarbs', text)}
               keyboardType="numeric"
             />
           </View>
 
           <View style={styles.halfInputGroup}>
-            <Text style={styles.label}>Max Protein (g)</Text>
+            <Text style={styles.label}>Min Protein (g)</Text>
             <TextInput
               style={styles.input}
               placeholder="e.g., 30"
-              value={nutritionalLimits.maxProtein}
-              onChangeText={(text) => updateNutritionalLimit('maxProtein', text)}
+              value={nutritionalLimits.minProtein}
+              onChangeText={(text) => updateNutritionalLimit('minProtein', text)}
               keyboardType="numeric"
             />
           </View>
@@ -350,8 +380,7 @@ export default function PrefForm() {
 
         {/* Info Text */}
         <Text style={styles.infoText}>
-          Note: Database and authentication connections are placeholders.
-          Backend endpoint needs to be implemented.
+          Pocket Pantry
         </Text>
       </View>
     </ScrollView>
@@ -361,124 +390,163 @@ export default function PrefForm() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
+    backgroundColor: '#f5f5f5',
   },
   formContainer: {
     padding: 20,
+    paddingBottom: 40,
   },
   title: {
-    fontSize: 20,
-    marginBottom: 20,
+    fontSize: 28,
+    fontWeight: 'bold',
+    color: '#333',
+    marginBottom: 8,
+  },
+  subtitle: {
+    fontSize: 16,
+    color: '#666',
+    marginBottom: 24,
   },
   sectionTitle: {
-    fontSize: 18,
-    marginTop: 15,
-    marginBottom: 10,
+    fontSize: 20,
+    fontWeight: '600',
+    color: '#333',
+    marginTop: 16,
+    marginBottom: 12,
   },
   inputGroup: {
-    marginBottom: 15,
+    marginBottom: 20,
   },
   halfInputGroup: {
     flex: 1,
-    marginBottom: 15,
+    marginBottom: 20,
   },
   row: {
     flexDirection: 'row',
-    gap: 10,
+    gap: 12,
   },
   label: {
-    fontSize: 14,
-    marginBottom: 5,
+    fontSize: 16,
+    fontWeight: '600',
+    color: '#333',
+    marginBottom: 8,
   },
   input: {
+    backgroundColor: '#fff',
     borderWidth: 1,
-    borderColor: '#000',
-    padding: 8,
+    borderColor: '#ddd',
+    borderRadius: 8,
+    padding: 12,
+    fontSize: 16,
+    color: '#333',
   },
   button: {
-    padding: 15,
-    borderWidth: 1,
-    borderColor: '#000',
+    backgroundColor: '#0a7ea4',
+    padding: 16,
+    borderRadius: 8,
     alignItems: 'center',
-    marginTop: 20,
+    marginTop: 24,
   },
   buttonDisabled: {
-    opacity: 0.5,
+    backgroundColor: '#ccc',
   },
   buttonText: {
-    fontSize: 16,
+    color: '#fff',
+    fontSize: 18,
+    fontWeight: '600',
   },
   infoText: {
-    fontSize: 10,
-    marginTop: 10,
+    fontSize: 12,
+    color: '#999',
+    textAlign: 'center',
+    marginTop: 16,
+    fontStyle: 'italic',
   },
   checkboxContainer: {
     flexDirection: 'row',
     flexWrap: 'wrap',
+    gap: 12,
   },
   checkboxItem: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginBottom: 5,
-    marginRight: 10,
+    marginBottom: 8,
     minWidth: '45%',
   },
   checkbox: {
-    width: 20,
-    height: 20,
-    borderWidth: 1,
-    borderColor: '#000',
-    marginRight: 5,
+    width: 24,
+    height: 24,
+    borderWidth: 2,
+    borderColor: '#0a7ea4',
+    borderRadius: 4,
+    marginRight: 8,
     justifyContent: 'center',
     alignItems: 'center',
+    backgroundColor: '#fff',
   },
   checkboxChecked: {
-    backgroundColor: '#000',
+    backgroundColor: '#0a7ea4',
   },
   checkmark: {
     color: '#fff',
-    fontSize: 14,
+    fontSize: 16,
+    fontWeight: 'bold',
   },
   checkboxLabel: {
-    fontSize: 14,
+    fontSize: 15,
+    color: '#333',
   },
   tagInputContainer: {
     flexDirection: 'row',
-    gap: 5,
-    marginBottom: 10,
+    gap: 8,
+    marginBottom: 12,
   },
   tagInput: {
     flex: 1,
+    backgroundColor: '#fff',
     borderWidth: 1,
-    borderColor: '#000',
-    padding: 8,
+    borderColor: '#ddd',
+    borderRadius: 8,
+    padding: 12,
+    fontSize: 16,
+    color: '#333',
   },
   addButton: {
-    paddingHorizontal: 15,
-    paddingVertical: 8,
-    borderWidth: 1,
-    borderColor: '#000',
+    backgroundColor: '#0a7ea4',
+    paddingHorizontal: 20,
+    paddingVertical: 12,
+    borderRadius: 8,
     justifyContent: 'center',
   },
   addButtonText: {
-    fontSize: 14,
+    color: '#fff',
+    fontSize: 16,
+    fontWeight: '600',
   },
   tagsContainer: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: 5,
+    gap: 8,
   },
   tag: {
     flexDirection: 'row',
     alignItems: 'center',
-    borderWidth: 1,
-    borderColor: '#000',
-    padding: 5,
+    backgroundColor: '#e3f2fd',
+    borderRadius: 16,
+    paddingVertical: 6,
+    paddingLeft: 12,
+    paddingRight: 8,
+    gap: 6,
   },
   tagText: {
-    fontSize: 12,
+    fontSize: 14,
+    color: '#0a7ea4',
+    fontWeight: '500',
   },
   tagRemove: {
-    fontSize: 16,
-    marginLeft: 5,
+    fontSize: 20,
+    color: '#0a7ea4',
+    fontWeight: 'bold',
+    paddingHorizontal: 4,
   },
 });

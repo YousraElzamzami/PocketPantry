@@ -1,71 +1,51 @@
-import React, { useState } from 'react';
-import { View, Text, TextInput, TouchableOpacity, StyleSheet } from 'react-native';
+import React from 'react';
+import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import { useRouter } from 'expo-router';
 
 export default function Index() {
-  const [searchQuery, setSearchQuery] = useState('');
   const router = useRouter();
 
-  const handleSearch = () => {
-    if (searchQuery.trim()) {
-      router.push(`/results?query=${encodeURIComponent(searchQuery)}`);
-    }
+  const handlePreferencesPress = () => {
+    // Generate random 8-digit number (10000000 to 99999999)
+    const userId = Math.floor(Math.random() * 90000000) + 10000000;
+    router.push(`/preferences?userId=${userId}`);
   };
 
   return (
     <View style={styles.container}>
-      <Text style={styles.title}>Recipe Search</Text>
-      <Text style={styles.subtitle}>Find delicious recipes</Text>
+      <Text style={styles.title}>Recipe App</Text>
       
-      <TextInput
-        style={styles.input}
-        placeholder="Search for a recipe (e.g., pasta, chicken, salad)"
-        value={searchQuery}
-        onChangeText={setSearchQuery}
-        onSubmitEditing={handleSearch}
-        returnKeyType="search"
-      />
-      
-      <TouchableOpacity 
+      <TouchableOpacity
         style={styles.button}
-        onPress={handleSearch}
-        disabled={!searchQuery.trim()}
+        onPress={() => router.push('/search')}
       >
-        <Text style={styles.buttonText}>Search Recipes</Text>
+        <Text>Recipe Search</Text>
+      </TouchableOpacity>
+      
+      <TouchableOpacity
+        style={styles.button}
+        onPress={handlePreferencesPress}
+      >
+        <Text>Simulate New User</Text>
       </TouchableOpacity>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  scrollView: {
-    flex: 1,
-    backgroundColor: '#fff',
-  },
   container: {
     flex: 1,
     padding: 20,
-    paddingTop: 50,
-    alignItems: 'center',
+    paddingTop: 60,
   },
   title: {
     fontSize: 24,
-    fontWeight: 'bold',
     marginBottom: 20,
   },
-  recipeCard: {
-    backgroundColor: '#f0f0f0',
+  button: {
     padding: 15,
-    marginVertical: 8,
-    borderRadius: 8,
-    width: '100%',
-  },
-  recipeName: {
-    fontSize: 18,
-    fontWeight: '600',
-  },
-  error: {
-    fontSize: 16,
-    color: 'red',
+    borderWidth: 1,
+    borderColor: '#000',
+    marginBottom: 10,
   },
 });

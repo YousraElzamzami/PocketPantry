@@ -19,6 +19,8 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+from db.rds_db import engine, Base
+from db import models  
 Base.metadata.create_all(bind=engine)
 
 
