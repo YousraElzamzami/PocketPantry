@@ -1,4 +1,5 @@
 from pydantic import BaseModel, EmailStr, Field
+from typing import Optional
 
 class UserBase(BaseModel):
     username: str = Field(..., max_length=100)

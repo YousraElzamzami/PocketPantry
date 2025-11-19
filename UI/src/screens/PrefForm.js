@@ -11,9 +11,10 @@ import {
 } from 'react-native';
 
 // TODO: Replace with actual API URL from your api.js service
-const API_URL = 'http://10.3.58.88:8000';
+const API_URL = 'http://127.0.0.1:8000';
 
-export default function PrefForm() {
+export default function PrefForm({ navigation, route }) {
+  const { user_id } = route.params;
   // Dietary restrictions options
   const dietOptions = [
     'Vegetarian',
@@ -115,6 +116,7 @@ export default function PrefForm() {
     try {
       console.log('=== SUBMITTING PREFERENCES ===');
       const preferencesData = {
+        user_id,
         dietary_restrictions: selectedDiets,
         allergies: selectedAllergies,
         favorite_cuisines: favoriteCuisines,
@@ -147,7 +149,9 @@ export default function PrefForm() {
       Alert.alert('Success', 'Your preferences have been saved!');
       
       // TODO: Navigate to another screen or update app state
-      // navigation.navigate('Home');
+      //navigation.navigate("Home");
+      //replace ensures they can't fill the form again (at least post onboarding)
+      navigation.replace("Home");
       
     } catch (error) {
       console.error('Error saving preferences:', error);

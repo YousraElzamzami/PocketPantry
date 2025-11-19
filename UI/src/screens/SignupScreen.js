@@ -27,7 +27,7 @@ export default function SignupScreen({ navigation }) {
         const data = await response.json();
         console.log("Signup success:", data);
         Alert.alert("Success", "Account created! You can now log in.");
-        navigation.navigate("Login");
+        navigation.navigate("PrefForm", { user_id: data.user_id });
       } else {
         const err = await response.json();
         Alert.alert("Error", err.detail || "Signup failed. Try again.");
