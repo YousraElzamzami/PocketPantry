@@ -28,7 +28,6 @@ def create_access_token(*, user_id: int, email: str, expires_minutes: Optional[i
     payload = {"sub": str(user_id), "email": email, "exp": expire}
     return jwt.encode(payload, JWT_SECRET, algorithm=JWT_ALGORITHM)
 
-
 def decode_token(token: str) -> TokenData:
     try:
         payload = jwt.decode(token, JWT_SECRET, algorithms=[JWT_ALGORITHM])
