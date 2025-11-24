@@ -9,8 +9,11 @@ import {
   Image,
   RefreshControl,
   TextInput,
+  SafeAreaView,
 } from 'react-native';
-import { useRouter, useLocalSearchParams } from 'expo-router';
+import { useRouter } from 'expo-router';
+import { useAuth } from '../src/contexts/AuthContext';
+import BottomNav from '../src/components/BottomNav';
 
 interface Recipe {
   id: number;
@@ -23,27 +26,26 @@ interface Recipe {
 }
 
 export default function RecipesScreen() {
+  const { user } = useAuth();
   const [recipes, setRecipes] = useState<Recipe[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const router = useRouter();
-  const params = useLocalSearchParams();
-  const userId = params.userId as string;
 
   const loadRecipes = async () => {
-    if (!userId) {
-      setError('User ID is required');
+    if (!user) {
+      setError('Please log in to see personalized recipes');
       setLoading(false);
       return;
     }
 
     try {
       setError(null);
-      console.log(`Loading recipes for user ${userId}...`);
+      console.log(`Loading recipes for user ${user.user_id}...`);
       
       // Call backend to get personalized recipes based on user preferences
-      const response = await fetch(`http://10.3.58.88:8000/recipes/personalized/${userId}`);
+      const response = await fetch(`http://10.3.58.88:8000/recipes/personalized/${user.user_id}`);
       
       if (!response.ok) {
         throw new Error(`Failed to fetch recipes: ${response.statusText}`);
@@ -93,8 +95,10 @@ export default function RecipesScreen() {
   };
 
   useEffect(() => {
-    loadRecipes();
-  }, []);
+    if (user) {
+      loadRecipes();
+    }
+  }, [user]);
 
   const onRefresh = () => {
     setRefreshing(true);
@@ -111,12 +115,12 @@ export default function RecipesScreen() {
   }
 
   return (
-    <View style={styles.container}>
+    <SafeAreaView style={styles.container}>
       {/* Header */}
       <View style={styles.header}>
         <Text style={styles.headerTitle}>Recipe Recommendations</Text>
         <Text style={styles.headerSubtitle}>
-          {userId ? `Hello ${userId}, ` : ''}we found some recipes just for you!
+          Hi {user?.username || 'there'}, we found some recipes just for you!
         </Text>
       </View>
 
@@ -190,7 +194,9 @@ export default function RecipesScreen() {
         {/* Bottom Padding */}
         <View style={styles.bottomPadding} />
       </ScrollView>
-    </View>
+
+      <BottomNav />
+    </SafeAreaView>
   );
 }
 
@@ -207,7 +213,7 @@ const styles = StyleSheet.create({
     padding: 20,
   },
   header: {
-    paddingTop: 60,
+    paddingTop: 20,
     paddingHorizontal: 20,
     paddingBottom: 20,
     backgroundColor: '#4CAF50',

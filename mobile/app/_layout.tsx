@@ -1,5 +1,15 @@
 import { Stack } from "expo-router";
+import { AuthProvider } from '../src/contexts/AuthContext';
 
 export default function RootLayout() {
-  return <Stack />;
+  return (
+    <AuthProvider>
+      <Stack
+        screenOptions={{
+          animation: 'none', // Disable slide animations
+          headerShown: false, // Hide default header
+        }}
+      />
+    </AuthProvider>
+  );
 }
