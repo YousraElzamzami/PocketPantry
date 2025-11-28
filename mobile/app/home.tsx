@@ -20,7 +20,7 @@ import ImpactCard from '../src/components/ImpactCard';
 import BottomNav from '../src/components/BottomNav';
 import AddItemModal from '../src/components/AddItemModal';
 
-const API_URL = 'http://10.3.58.88:8000';
+const API_URL = 'http://192.168.1.163:8000';
 
 interface Item {
   id: number;

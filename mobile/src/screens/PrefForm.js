@@ -175,8 +175,8 @@ export default function PrefForm() {
       console.log('Response from backend:', JSON.stringify(data, null, 2));
       console.log('='.repeat(50) + '\n');
       
-      // Navigate to recipes page immediately
-      router.push(`/recipes?userId=${userId}`);
+      // Navigate to home page - recipes will be loaded when user navigates there
+      router.replace('/home');
       
     } catch (error) {
       console.error('Error saving preferences:', error);

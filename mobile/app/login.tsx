@@ -3,7 +3,7 @@ import { View, Text, TextInput, TouchableOpacity, StyleSheet, Alert } from 'reac
 import { useRouter } from 'expo-router';
 import { useAuth } from '../src/contexts/AuthContext';
 
-const API_URL = 'http://10.3.58.88:8000';
+const API_URL = 'http://192.168.1.163:8000';
 
 export default function LoginScreen() {
   const router = useRouter();
