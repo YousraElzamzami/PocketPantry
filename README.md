@@ -18,7 +18,6 @@ senior-design-teamname/
 - **Login & Signup Screens** - User authentication with JWT tokens
 - **Home Screen** - Dashboard with pantry items, stats, and quick actions
 - **Recipe Screen** - Personalized recipe recommendations
-- **Profile Screen** - User settings and account management
 - **Components** - Reusable UI components (BottomNav, AddItemModal, StatsCard, etc.)
 - **Authentication Context** - Persistent user state across app navigation
 
@@ -26,10 +25,10 @@ senior-design-teamname/
 - ✅ **User Authentication** - Login/signup with JWT token management
 - ✅ **Persistent User State** - Auth context with AsyncStorage for user data persistence
 - ✅ **Navigation** - Instant screen transitions without slide animations
-- ✅ **Bottom Navigation** - Connected Home, Recipes, and Profile screens
-- ✅ **Empty State** - Welcome screen for new users with manual item addition
-- ✅ **Date Picker** - Improved visibility and styling for expiration dates
-- ✅ **Profile Management** - User settings with logout functionality
+- ✅ **Bottom Navigation** - Connected Home, Recipes, and Profile screens 
+- ✅ **Empty State** - Welcome screen for new users with manual item addition (new)
+- ✅ **Date Picker** - Improved visibility and styling for expiration dates (new)
+- ✅ **Profile Management** - User settings with logout functionality (new)
 
 ## API Configuration
 
