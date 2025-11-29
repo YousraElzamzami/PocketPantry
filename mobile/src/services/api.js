@@ -2,7 +2,7 @@
 // Find your IP with: ifconfig | grep "inet " | grep -v 127.0.0.1
 // Make sure backend is running with: uvicorn main:app --reload --host 0.0.0.0
 // IMPORTANT: Your phone and Mac must be on the same WiFi network
-const API_URL = 'http://127.0.0.1:8000'; // UPDATE THIS with your current Mac IP
+const API_URL = 'http://192.168.1.163:8000'; // Updated to correct IP address
 
 export const testConnection = async () => {
   const url = `${API_URL}/recipes/test`;

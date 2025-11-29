@@ -196,7 +196,10 @@ async def get_personalized_recipes(user_id: int, db: Session = Depends(get_db)):
                 db.add(user_recipe)
             
             db.commit()
-            logger.info(f"Saved {len(recipes)} recipe IDs to user_recipe table: {recipe_ids_str}")
+            logger.info(f"✅ SUCCESS: Saved {len(recipes)} recipe IDs to user_recipe table: {recipe_ids_str}")
+            logger.info(f"="*50)
+            logger.info(f"GET /recipes/personalized/{user_id} - COMPLETE")
+            logger.info(f"="*50)
             
             return {
                 "user_id": user_id,
@@ -260,6 +263,10 @@ async def get_recipe_information(recipe_id: int, includeNutrition: bool = False)
 async def get_user_recipes_bulk(user_id: int, db: Session = Depends(get_db)):
     """Get detailed recipe information for all recipes saved for a user"""
     
+    logger.info(f"="*50)
+    logger.info(f"GET /recipes/user/{user_id}/recipes - START")
+    logger.info(f"="*50)
+    
     # Validate API key
     if not SPOONACULAR_API_KEY:
         logger.error("SPOONACULAR_API_KEY is not set")
@@ -278,9 +285,24 @@ async def get_user_recipes_bulk(user_id: int, db: Session = Depends(get_db)):
             "count": 0
         }
     
-    # Extract recipe IDs
-    recipe_ids = [str(ur.recipe_id) for ur in user_recipes]
-    ids_param = ",".join(recipe_ids)
+    # Log the actual UserRecipe objects
+    for i, ur in enumerate(user_recipes):
+        logger.info(f"UserRecipe {i}: user_id={ur.user_id}, recipe_ids={ur.recipe_ids}")
+    
+    # Extract recipe IDs from comma-separated text field
+    recipe_ids = []
+    for ur in user_recipes:
+        if ur.recipe_ids:
+            # Split comma-separated recipe IDs and convert to integers
+            ids = [int(id.strip()) for id in ur.recipe_ids.split(',') if id.strip().isdigit()]
+            recipe_ids.extend(ids)
+            logger.info(f"Extracted recipe IDs from user {ur.user_id}: {ids}")
+    
+    logger.info(f"Total recipe IDs extracted: {recipe_ids}")
+    # Convert recipe IDs to strings for API call
+    recipe_ids_str = [str(id) for id in recipe_ids]
+    ids_param = ",".join(recipe_ids_str)
+    logger.info(f"Recipe IDs as string: {recipe_ids_str}")
     
     logger.info(f"Fetching bulk recipe info for user {user_id}, recipe IDs: {ids_param}")
     

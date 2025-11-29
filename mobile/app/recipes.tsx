@@ -35,25 +35,36 @@ export default function RecipesScreen() {
 
   const loadRecipes = async () => {
     if (!user) {
+      console.log('❌ No user found, cannot load recipes');
       setError('Please log in to see personalized recipes');
       setLoading(false);
       return;
     }
-
+    
+    console.log('🔄 Starting recipe load...');
+    console.log(`👤 User ID: ${user.user_id}`);
+    console.log(`🕐 Time: ${new Date().toISOString()}`);
+    
+    setLoading(true);
+    setError(null);
+    
     try {
-      setError(null);
-      console.log(`Loading recipes for user ${user.user_id}...`);
+      console.log('📡 Calling backend API...');
+      console.log(`🔗 URL: http://192.168.1.163:8000/recipes/user/${user.user_id}/recipes`);
       
-      // Call backend to get personalized recipes based on user preferences
-      const response = await fetch(`http://10.3.58.88:8000/recipes/personalized/${user.user_id}`);
+      // Call backend to get saved recipes from database (much faster)
+      const response = await fetch(`http://192.168.1.163:8000/recipes/user/${user.user_id}/recipes`);
       
       if (!response.ok) {
+       console.error(`❌ API Error: ${response.status} ${response.statusText}`);
+        console.error(`❌ Response text: ${await response.text()}`);
         throw new Error(`Failed to fetch recipes: ${response.statusText}`);
       }
-      
+      console.log(`✅ API Response OK: ${response.status}`);
       const data = await response.json();
-      console.log('User recipes loaded:', data);
-      console.log('First recipe sample:', JSON.stringify(data.recipes[0], null, 2));
+      console.log('📦 User recipes loaded:', data);
+      console.log(`📊 Recipe count: ${data.count}`);
+      console.log('🔍 First recipe sample:', JSON.stringify(data.recipes[0], null, 2));
       
       // Map the recipes to include servings, time, and calories
       const recipesWithInfo = data.recipes.map((recipe: any) => {
@@ -83,12 +94,18 @@ export default function RecipesScreen() {
             : `A delicious recipe personalized for you based on your preferences.`,
         };
       });
+       console.log('✅ Recipes loaded successfully!');
+       console.log(`📈 Processed ${recipesWithInfo.length} recipes`);
+       console.log(`🕐 Load completed at: ${new Date().toISOString()}`);
       
       setRecipes(recipesWithInfo);
     } catch (err: any) {
-      console.error('Error loading recipes:', err);
+      console.error('❌ ERROR loading recipes:', err);
+      console.error('❌ Error details:', err.message);
+      console.error('❌ Stack trace:', err.stack);
       setError(err.message || 'Failed to load recipes');
     } finally {
+      console.log('🏁 Load process finished');
       setLoading(false);
       setRefreshing(false);
     }

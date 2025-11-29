@@ -8,11 +8,12 @@ import {
   ScrollView,
   Alert,
   ActivityIndicator,
+  Modal,
 } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 
 // TODO: Replace with actual API URL from your api.js service
-const API_URL = 'http://10.3.58.88:8000';
+const API_URL = 'http://192.168.1.163:8000';
 
 export default function PrefForm() {
   // Get userId from route params
@@ -52,13 +53,48 @@ export default function PrefForm() {
     'None',
   ];
 
+  // Cuisine options
+  // const cuisineOptions = [
+  //   'African',
+  //   'Asian',
+  //   'American',
+  //   'British',
+  //   'Cajun',
+  //   'Caribbean',
+  //   'Chinese',
+  //   'Eastern European',
+  //   'European',
+  //   'French',
+  //   'German',
+  //   'Greek',
+  //   'Indian',
+  //   'Irish',
+  //   'Italian',
+  //   'Japanese',
+  //   'Jewish',
+  //   'Korean',
+  //   'Latin American',
+  //   'Mediterranean',
+  //   'Mexican',
+  //   'Middle Eastern',
+  //   'Nordic',
+  //   'Southern',
+  //   'Spanish',
+  //   'Thai',
+  //   'Vietnamese',
+  //   'None',
+  // ];
+
   // Form state
   const [selectedDiets, setSelectedDiets] = useState([]);
   const [selectedAllergies, setSelectedAllergies] = useState([]);
+  //const [selectedCuisines, setSelectedCuisines] = useState([]);
   const [favoriteIngredients, setFavoriteIngredients] = useState([]);
   const [dislikedIngredients, setDislikedIngredients] = useState([]);
   const [currentFavorite, setCurrentFavorite] = useState('');
   const [currentDisliked, setCurrentDisliked] = useState('');
+  //const [currentCuisine, setCurrentCuisine] = useState('');
+  //const [showCuisineDropdown, setShowCuisineDropdown] = useState(false);
   const [nutritionalLimits, setNutritionalLimits] = useState({
     minCalories: '',
     minFat: '',
@@ -67,6 +103,7 @@ export default function PrefForm() {
   });
 
   const [loading, setLoading] = useState(false);
+  //const [cuisineModalVisible, setCuisineModalVisible] = useState(false);
 
   // Toggle diet selection
   const toggleDiet = (diet) => {
@@ -99,6 +136,32 @@ export default function PrefForm() {
       });
     }
   };
+
+  // Handle cuisine input change
+  // const handleCuisineChange = (text) => {
+  //   setCurrentCuisine(text);
+  //   setShowCuisineDropdown(text.length > 0);
+  // };
+
+  // // Add cuisine from dropdown
+  // const addCuisine = (cuisine) => {
+  //   if (!selectedCuisines.includes(cuisine)) {
+  //     setSelectedCuisines([...selectedCuisines, cuisine]);
+  //   }
+  //   setCurrentCuisine('');
+  //   setShowCuisineDropdown(false);
+  // };
+
+  // // Remove cuisine
+  // const removeCuisine = (cuisine) => {
+  //   setSelectedCuisines(selectedCuisines.filter(c => c !== cuisine));
+  // };
+
+  // // Filter cuisines based on input
+  // const filteredCuisines = cuisineOptions.filter(cuisine =>
+  //   cuisine.toLowerCase().includes(currentCuisine.toLowerCase()) &&
+  //   !selectedCuisines.includes(cuisine)
+  // );
 
   // Add favorite ingredient
   const addFavorite = () => {
@@ -136,6 +199,10 @@ export default function PrefForm() {
 
   // Handle form submission
   const handleSubmit = async () => {
+    if (!userId) {
+      Alert.alert('Error', 'User ID not found. Please try logging in again.');
+      return;
+    }
     setLoading(true);
 
     try {
@@ -155,6 +222,7 @@ export default function PrefForm() {
           user_id: parseInt(userId),
           dietary_restrictions: selectedDiets,
           allergies: selectedAllergies,
+          //favorite_cuisine: selectedCuisines,
           favorite_ingredients: favoriteIngredients,
           disliked_ingredients: dislikedIngredients,
           min_calories: nutritionalLimits.minCalories ? parseInt(nutritionalLimits.minCalories) : null,
@@ -175,8 +243,37 @@ export default function PrefForm() {
       console.log('Response from backend:', JSON.stringify(data, null, 2));
       console.log('='.repeat(50) + '\n');
       
-      // Navigate to home page - recipes will be loaded when user navigates there
-      router.replace('/home');
+      // Now generate personalized recipes based on saved preferences
+      console.log('🔄 Generating personalized recipes...');
+      console.log(`👤 User ID: ${userId}`);
+      console.log(`🔗 API URL: ${API_URL}/recipes/personalized/${userId}`);
+      console.log(`🕐 Time: ${new Date().toISOString()}`);
+      
+      try {
+        console.log('📡 Calling personalized recipes API...');
+        const recipesResponse = await fetch(`${API_URL}/recipes/personalized/${userId}`, {
+          method: 'GET',
+          headers: {
+            'Accept': 'application/json',
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${token}`,
+          },
+        });
+        
+        if (recipesResponse.ok) {
+          const recipesData = await recipesResponse.json();
+          console.log('✅ Personalized recipes generated:', recipesData);
+          console.log(`📊 Generated ${recipesData.count || recipesData.length} recipes`);
+        } else {
+          console.error('❌ Failed to generate recipes:', await recipesResponse.text());
+        }
+      } catch (recipeError) {
+        console.error('❌ Error generating recipes:', recipeError);
+      }
+      
+      // Navigate to recipes page - user is already in auth context
+      console.log('🚀 Navigating to recipes page...');
+      router.push('/recipes');
       
     } catch (error) {
       console.error('Error saving preferences:', error);
@@ -248,6 +345,45 @@ export default function PrefForm() {
             ))}
           </View>
         </View>
+
+        {/* Favorite Cuisine - Temporarily Disabled */}
+        {/* <View style={styles.inputGroup}>
+          <Text style={styles.label}>Favorite Cuisine</Text>
+          <View style={styles.autocompleteContainer}>
+            <TextInput
+              style={styles.tagInput}
+              placeholder="Type to search cuisines..."
+              value={currentCuisine}
+              onChangeText={handleCuisineChange}
+              onFocus={() => setShowCuisineDropdown(currentCuisine.length > 0)}
+            />
+            {showCuisineDropdown && filteredCuisines.length > 0 && (
+              <View style={styles.dropdown}>
+                <ScrollView style={styles.dropdownScroll} nestedScrollEnabled={true}>
+                  {filteredCuisines.map((cuisine, index) => (
+                    <TouchableOpacity
+                      key={index}
+                      style={styles.dropdownItem}
+                      onPress={() => addCuisine(cuisine)}
+                    >
+                      <Text style={styles.dropdownItemText}>{cuisine}</Text>
+                    </TouchableOpacity>
+                  ))}
+                </ScrollView>
+              </View>
+            )}
+          </View>
+          <View style={styles.tagsContainer}>
+            {selectedCuisines.map((cuisine, index) => (
+              <View key={index} style={styles.tag}>
+                <Text style={styles.tagText}>{cuisine}</Text>
+                <TouchableOpacity onPress={() => removeCuisine(cuisine)}>
+                  <Text style={styles.tagRemove}>×</Text>
+                </TouchableOpacity>
+              </View>
+            ))}
+          </View>
+        </View> */}
 
         {/* Favorite Ingredients */}
         <View style={styles.inputGroup}>
@@ -548,5 +684,42 @@ const styles = StyleSheet.create({
     color: '#0a7ea4',
     fontWeight: 'bold',
     paddingHorizontal: 4,
+  },
+  autocompleteContainer: {
+    position: 'relative',
+    zIndex: 1000,
+  },
+  dropdown: {
+    position: 'absolute',
+    top: 48,
+    left: 0,
+    right: 0,
+    backgroundColor: '#fff',
+    borderWidth: 1,
+    borderColor: '#ddd',
+    borderRadius: 8,
+    maxHeight: 250,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.15,
+    shadowRadius: 6,
+    elevation: 5,
+    zIndex: 1001,
+  },
+  dropdownScroll: {
+    maxHeight: 250,
+  },
+  dropdownItem: {
+    backgroundColor: '#fff',
+    padding: 16,
+    paddingVertical: 18,
+    borderBottomWidth: 1,
+    borderBottomColor: '#e5e5e5',
+    marginHorizontal: 4,
+  },
+  dropdownItemText: {
+    fontSize: 18,
+    color: '#333',
+    fontWeight: '500',
   },
 });

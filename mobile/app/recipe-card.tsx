@@ -54,7 +54,7 @@ export default function RecipeCardScreen() {
       
       // Call backend to get full recipe information
       const response = await fetch(
-        `http://10.3.58.88:8000/recipes/${recipeId}/information?includeNutrition=true`
+        `http://192.168.1.163:8000/recipes/${recipeId}/information?includeNutrition=true`
       );
       
       if (!response.ok) {
