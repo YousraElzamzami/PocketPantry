@@ -36,41 +36,31 @@ export default function RecipesScreen() {
 
   const loadRecipes = async () => {
     if (!user) {
-      console.log('❌ No user found, cannot load recipes');
       setError('Please log in to see personalized recipes');
       setLoading(false);
       return;
     }
-    
-    console.log('🔄 Starting recipe load...');
-    console.log(`👤 User ID: ${user.user_id}`);
-    console.log(`🕐 Time: ${new Date().toISOString()}`);
-    
+
+
     setLoading(true);
     setError(null);
-    
+
     try {
-      console.log('📡 Calling backend API...');
-      console.log(`🔗 URL: ${API_URL}/recipes/user/${user.user_id}/recipes`);
-      
+
       // Call backend to get saved recipes from database (much faster)
-     const response = await fetch(`${API_URL}/recipes/user/${user.user_id}/recipes`);
-      
+      const response = await fetch(`http://192.168.1.163:8000/recipes/user/${user.user_id}/recipes`);
+
       if (!response.ok) {
-       console.error(`❌ API Error: ${response.status} ${response.statusText}`);
+        console.error(`❌ API Error: ${response.status} ${response.statusText}`);
         console.error(`❌ Response text: ${await response.text()}`);
         throw new Error(`Failed to fetch recipes: ${response.statusText}`);
       }
-      console.log(`✅ API Response OK: ${response.status}`);
       const data = await response.json();
-      console.log('📦 User recipes loaded:', data);
-      console.log(`📊 Recipe count: ${data.count}`);
-      console.log('🔍 First recipe sample:', JSON.stringify(data.recipes[0], null, 2));
-      
+
       // Map the recipes to include servings, time, and calories
       const recipesWithInfo = data.recipes.map((recipe: any) => {
         console.log('Processing recipe:', recipe.id, 'servings:', recipe.servings, 'time:', recipe.readyInMinutes);
-        
+
         // Extract calories from nutrition if available
         let calories = 0;
         if (recipe.nutrition && recipe.nutrition.nutrients) {
@@ -90,23 +80,16 @@ export default function RecipesScreen() {
           servings: recipe.servings,
           readyInMinutes: recipe.readyInMinutes,
           calories: calories,
-          description: recipe.summary 
-            ? recipe.summary.replace(/<[^>]*>/g, '').substring(0, 150) + '...' 
+          description: recipe.summary
+            ? recipe.summary.replace(/<[^>]*>/g, '').substring(0, 150) + '...'
             : `A delicious recipe personalized for you based on your preferences.`,
         };
       });
-       console.log('✅ Recipes loaded successfully!');
-       console.log(`📈 Processed ${recipesWithInfo.length} recipes`);
-       console.log(`🕐 Load completed at: ${new Date().toISOString()}`);
-      
+
       setRecipes(recipesWithInfo);
     } catch (err: any) {
-      console.error('❌ ERROR loading recipes:', err);
-      console.error('❌ Error details:', err.message);
-      console.error('❌ Stack trace:', err.stack);
       setError(err.message || 'Failed to load recipes');
     } finally {
-      console.log('🏁 Load process finished');
       setLoading(false);
       setRefreshing(false);
     }
@@ -136,7 +119,15 @@ export default function RecipesScreen() {
     <SafeAreaView style={styles.container}>
       {/* Header */}
       <View style={styles.header}>
-        <Text style={styles.headerTitle}>Recipe Recommendations</Text>
+        <View style={styles.headerTop}>
+          <Text style={styles.headerTitle}>Recipe Recommendations</Text>
+          <TouchableOpacity
+            style={styles.searchButton}
+            onPress={() => router.push('/search')}
+          >
+            <Text style={styles.searchIcon}>🔍</Text>
+          </TouchableOpacity>
+        </View>
         <Text style={styles.headerSubtitle}>
           Hi {user?.username || 'there'}, we found some recipes just for you!
         </Text>
@@ -347,6 +338,28 @@ const styles = StyleSheet.create({
     fontSize: 32,
     color: '#ccc',
     paddingRight: 15,
+  },
+  headerTop: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 8,
+  },
+  searchButton: {
+    backgroundColor: '#f0f0f0',
+    borderRadius: 20,
+    width: 40,
+    height: 40,
+    justifyContent: 'center',
+    alignItems: 'center',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.1,
+    shadowRadius: 2,
+    elevation: 2,
+  },
+  searchIcon: {
+    fontSize: 18,
   },
   bottomPadding: {
     height: 20,
