@@ -10,6 +10,7 @@ class UserCreate(UserBase):
 
 class UserOut(UserBase):
     user_id: int
+    has_preferences: bool | None = None
     class Config:
         from_attributes = True  # Pydantic v2 ORM mode
 

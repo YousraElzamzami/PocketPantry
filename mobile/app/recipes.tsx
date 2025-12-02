@@ -14,6 +14,7 @@ import {
 import { useRouter } from 'expo-router';
 import { useAuth } from '../src/contexts/AuthContext';
 import BottomNav from '../src/components/BottomNav';
+const API_URL = "http://127.0.0.1:8000";
 
 interface Recipe {
   id: number;

@@ -11,14 +11,16 @@ import {
   Modal,
 } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useAuth } from '../contexts/AuthContext';
 
 // TODO: Replace with actual API URL from your api.js service
-const API_URL = 'http://192.168.1.163:8000';
+const API_URL = 'http://127.0.0.1:8000';
 
 export default function PrefForm() {
   // Get userId from route params
   const { userId } = useLocalSearchParams();
   const router = useRouter();
+  const { user } = useAuth();
   
   // Dietary restrictions options
   const dietOptions = [
@@ -273,7 +275,7 @@ export default function PrefForm() {
       
       // Navigate to recipes page - user is already in auth context
       console.log('🚀 Navigating to recipes page...');
-      router.push('/recipes');
+      router.push('/home');
       
     } catch (error) {
       console.error('Error saving preferences:', error);
@@ -295,7 +297,7 @@ export default function PrefForm() {
   return (
     <ScrollView style={styles.container}>
       <View style={styles.formContainer}>
-        <Text style={styles.title}>User {userId}'s Preferences</Text>
+        <Text style={styles.title}> {user?.username ? `${user.username}'s Preferences` : "Your Preferences"}</Text>
         <Text style={styles.subtitle}>Tell us about your dietary preferences</Text>
 
         {/* Dietary Restrictions */}

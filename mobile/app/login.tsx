@@ -3,7 +3,7 @@ import { View, Text, TextInput, TouchableOpacity, StyleSheet, Alert } from 'reac
 import { useRouter } from 'expo-router';
 import { useAuth } from '../src/contexts/AuthContext';
 
-const API_URL = 'http://192.168.1.163:8000';
+const API_URL = "http://127.0.0.1:8000";
 
 export default function LoginScreen() {
   const router = useRouter();
@@ -36,26 +36,32 @@ export default function LoginScreen() {
 
       if (response.ok) {
         console.log('JWT token:', data.access_token);
-        
+
         // Fetch user data
         const userResponse = await fetch(`${API_URL}/users/me`, {
           headers: {
             'Authorization': `Bearer ${data.access_token}`,
           },
         });
-        
+
         if (userResponse.ok) {
           const userData = await userResponse.json();
           console.log('User data:', userData);
-          
+
           // Save user to context
           await setUser({
             user_id: userData.user_id,
             username: userData.username,
             email: userData.email,
           });
-          
+
           Alert.alert('Login successful!', `Welcome back, ${userData.username}!`);
+          // Check if user has saved preferences
+          if (!userData.has_preferences) {
+            console.log("No preferences found — sending user to preferences form");
+            router.replace(`/preferences?userId=${userData.user_id}`);
+            return;
+          }
           router.replace('/home');
         } else {
           Alert.alert('Error', 'Could not fetch user data');
@@ -107,49 +113,49 @@ export default function LoginScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { 
-    flex: 1, 
-    justifyContent: 'center', 
-    alignItems: 'center', 
-    backgroundColor: '#F9FAFB', 
-    padding: 24 
+  container: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    backgroundColor: '#F9FAFB',
+    padding: 24
   },
-  title: { 
-    fontSize: 28, 
-    fontWeight: '700', 
-    color: '#111827', 
-    marginBottom: 4 
+  title: {
+    fontSize: 28,
+    fontWeight: '700',
+    color: '#111827',
+    marginBottom: 4
   },
-  subtitle: { 
-    fontSize: 16, 
-    color: '#6B7280', 
-    marginBottom: 24 
+  subtitle: {
+    fontSize: 16,
+    color: '#6B7280',
+    marginBottom: 24
   },
-  input: { 
-    width: '100%', 
-    borderWidth: 1, 
-    borderColor: '#D1D5DB', 
-    borderRadius: 10, 
-    padding: 14, 
-    marginBottom: 12, 
-    backgroundColor: '#FFF' 
+  input: {
+    width: '100%',
+    borderWidth: 1,
+    borderColor: '#D1D5DB',
+    borderRadius: 10,
+    padding: 14,
+    marginBottom: 12,
+    backgroundColor: '#FFF'
   },
-  button: { 
-    width: '100%', 
-    backgroundColor: '#10B981', 
-    padding: 15, 
-    borderRadius: 10, 
-    alignItems: 'center', 
-    marginTop: 8 
+  button: {
+    width: '100%',
+    backgroundColor: '#10B981',
+    padding: 15,
+    borderRadius: 10,
+    alignItems: 'center',
+    marginTop: 8
   },
-  buttonText: { 
-    color: '#FFF', 
-    fontSize: 16, 
-    fontWeight: '600' 
+  buttonText: {
+    color: '#FFF',
+    fontSize: 16,
+    fontWeight: '600'
   },
-  linkText: { 
-    color: '#10B981', 
-    marginTop: 16, 
-    fontSize: 14 
+  linkText: {
+    color: '#10B981',
+    marginTop: 16,
+    fontSize: 14
   },
 });

@@ -17,11 +17,14 @@ export default function BottomNav() {
         </View>
         <Text style={isActive('/home') ? styles.navTextActive : styles.navTextInactive}>Home</Text>
       </TouchableOpacity>
-      <TouchableOpacity style={styles.navItem}>
-        <View style={styles.navIconInactive}>
-          <Package color="#9CA3AF" size={20} />
+      <TouchableOpacity style={styles.navItem}
+        onPress={() => router.replace('/pantry')} >
+        <View style={isActive('/pantry') ? styles.navIconActive : styles.navIconInactive}>
+          <Package color={isActive('/pantry') ? '#059669' : '#9CA3AF'} size={20} />
         </View>
-        <Text style={styles.navTextInactive}>My Pantry</Text>
+        <Text style={isActive('/pantry') ? styles.navTextActive : styles.navTextInactive}>
+          My Pantry
+        </Text>
       </TouchableOpacity>
       <TouchableOpacity style={styles.navItem} onPress={() => router.replace('/recipes')}>
         <View style={isActive('/recipes') ? styles.navIconActive : styles.navIconInactive}>
