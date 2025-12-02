@@ -16,6 +16,7 @@ import {
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useAuth } from '../src/contexts/AuthContext';
+import { API_URL } from '../src/services/api';
 
 interface Recipe {
     id: number;
@@ -47,7 +48,7 @@ export default function SearchScreen() {
             console.log('🔍 Searching recipes for:', query);
 
             const response = await fetch(
-                `http://192.168.1.163:8000/recipes/search?query=${encodeURIComponent(query)}&number=10`
+                `${API_URL}/recipes/search?query=${encodeURIComponent(query)}&number=10`
             );
 
             if (!response.ok) {

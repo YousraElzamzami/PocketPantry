@@ -19,8 +19,7 @@ import { useRouter, useFocusEffect } from 'expo-router';
 import AddItemModal from '../src/components/AddItemModal';
 import EditItemModal from '../src/components/EditItemModal';
 import { Swipeable } from 'react-native-gesture-handler';
-
-const API_URL = "http://127.0.0.1:8000";
+import { API_URL } from '../src/services/api';
 
 export default function PantryScreen() {
     const { user } = useAuth();

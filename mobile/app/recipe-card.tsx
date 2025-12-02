@@ -9,6 +9,7 @@ import {
   TouchableOpacity,
 } from 'react-native';
 import { useRouter, useLocalSearchParams } from 'expo-router';
+import { API_URL } from '../src/services/api';
 
 interface RecipeDetail {
   id: number;
@@ -53,9 +54,7 @@ export default function RecipeCardScreen() {
       console.log(`Loading recipe detail for recipe ${recipeId}...`);
       
       // Call backend to get full recipe information
-      const response = await fetch(
-        `http://192.168.1.163:8000/recipes/${recipeId}/information?includeNutrition=true`
-      );
+       const response = await fetch(`${API_URL}/recipes/${recipeId}/information?includeNutrition=true`);
       
       if (!response.ok) {
         throw new Error(`Failed to fetch recipe: ${response.statusText}`);
