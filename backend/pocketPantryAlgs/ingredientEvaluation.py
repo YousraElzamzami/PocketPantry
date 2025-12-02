@@ -6,12 +6,12 @@ from db.rds_db import SessionLocal
 from db import models
 
 
-CONSTANT_SCORE = 5.0
+CONSTANT_SCORE = 10.0
 
 
 def fetch_pantry_items(db: Session, user_id: int) -> List[models.PantryItem]:
     """
-    Fetch all pantry items for the given user.
+    fetch all pantry items for the given user.
     """
     return (
         db.query(models.PantryItem)
