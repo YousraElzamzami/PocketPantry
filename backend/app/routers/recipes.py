@@ -123,10 +123,6 @@ async def get_personalized_recipes(user_id: int, db: Session = Depends(get_db)):
             params["intolerances"] = ','.join(allergies)
             logger.info(f"Using intolerances filter: {params['intolerances']}")
     
-    # Add favorite ingredients if specified
-    if user_prefs.favorite_ingredients:
-        params["includeIngredients"] = user_prefs.favorite_ingredients
-    
     # Add disliked ingredients if specified
     if user_prefs.disliked_ingredients:
         params["excludeIngredients"] = user_prefs.disliked_ingredients
