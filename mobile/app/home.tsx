@@ -22,8 +22,7 @@ import BottomNav from '../src/components/BottomNav';
 import AddItemModal from '../src/components/AddItemModal';
 
 import { useFocusEffect } from "@react-navigation/native";
-
-const API_URL = "http://127.0.0.1:8000";
+import { API_URL } from '../src/services/api';
 
 interface Item {
   id: number;

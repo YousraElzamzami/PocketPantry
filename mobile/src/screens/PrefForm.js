@@ -12,9 +12,7 @@ import {
 } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useAuth } from '../contexts/AuthContext';
-
-// TODO: Replace with actual API URL from your api.js service
-const API_URL = 'http://127.0.0.1:8000';
+import { API_URL } from '../services/api';
 
 export default function PrefForm() {
   // Get userId from route params

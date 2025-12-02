@@ -2,8 +2,7 @@ import React, { useState } from 'react';
 import { View, Text, TextInput, TouchableOpacity, StyleSheet, Alert } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useAuth } from '../src/contexts/AuthContext';
-
-const API_URL = "http://127.0.0.1:8000";
+import { API_URL } from '../src/services/api';
 
 export default function LoginScreen() {
   const router = useRouter();
