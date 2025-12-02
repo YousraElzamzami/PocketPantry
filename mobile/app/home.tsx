@@ -23,7 +23,9 @@ import AddItemModal from '../src/components/AddItemModal';
 
 import { useFocusEffect } from "@react-navigation/native";
 
-const API_URL = "http://127.0.0.1:8000";
+import { useRouter } from 'expo-router';
+
+const API_URL = "http://192.168.1.177:8000";
 
 interface Item {
   id: number;
@@ -40,6 +42,7 @@ interface Recipe {
 }
 
 export default function HomeScreen() {
+  const router = useRouter();
   const { user } = useAuth();
 
   // Pantry items for logged-in user
@@ -91,6 +94,79 @@ export default function HomeScreen() {
     }, [user])
   );
 
+  useEffect(() => {
+    if (expiringItems.length > 0) {
+      checkForExpiredItems();
+    }
+  }, [expiringItems]);
+
+  const checkForExpiredItems = () => {
+    const expired = expiringItems.filter(item => item.daysLeft <= 0);
+
+    if (expired.length === 0) return;
+
+    setTimeout(() => {
+      // SCENARIO 1: Multiple Items Expired
+      if (expired.length > 1) {
+        const names = expired.map(i => i.name).join(", ");
+        Alert.alert(
+          `⚠️ ${expired.length} Items Expired!`,
+          `The following items have expired: ${names}.`,
+          [
+            { text: "Ignore", style: "cancel" },
+            {
+              text: "Cook Something 🍳",
+              onPress: () => router.push('/recipes')
+            },
+            {
+              text: "Remove All 🗑️", // <--- New Power Move
+              style: 'destructive',
+              onPress: () => handleBulkDelete(expired)
+            }
+          ]
+        );
+      } 
+      // SCENARIO 2: Single Item (Keep the original logic)
+      else {
+        const item = expired[0];
+        Alert.alert(
+          "⚠️ Item Expired!",
+          `Your ${item.name} has expired. What would you like to do?`,
+          [
+            { text: "Ignore", style: "cancel" },
+            {
+              text: "Cook it Now 🍳",
+              onPress: () => router.push('/recipes')
+            },
+            {
+              text: "Quick Remove 🗑️",
+              style: 'destructive',
+              onPress: () => handleRealDelete(item.id)
+            }
+          ]
+        );
+      }
+    }, 500);
+  };
+
+  const handleBulkDelete = async (itemsToDelete: any[]) => {
+    const idsToDelete = new Set(itemsToDelete.map(i => i.id));
+    setExpiringItems(prev => prev.filter(item => !idsToDelete.has(item.id)));
+
+    //Send delete requests to backend in background
+    try {
+      // Run all delete requests at the same time
+      await Promise.all(
+        itemsToDelete.map(item => 
+          fetch(`${API_URL}/pantry/${item.id}`, { method: 'DELETE' })
+        )
+      );
+      Alert.alert("Cleaned Up", "All expired items removed.");
+    } catch (error) {
+      console.error("Bulk delete error", error);
+    }
+  };
+
   // Add a new pantry item
   const handleAddItem = async (newItem: any) => {
     try {
@@ -125,14 +201,32 @@ export default function HomeScreen() {
     }
   };
 
+  const handleRealDelete = async (itemId: number) => {
+    try {
+      const response = await fetch(`${API_URL}/pantry/${itemId}`, {
+        method: 'DELETE',
+      });
+
+      if (response.ok) {
+        // Remove from UI immediately
+        setExpiringItems(prev => prev.filter(item => item.id !== itemId));
+      } else {
+        Alert.alert("Error", "Could not delete item from database.");
+      }
+    } catch (error) {
+      console.error("Delete error:", error);
+      Alert.alert("Error", "Connection failed.");
+    }
+  };
+
   const handleDeleteItem = (itemId: number) => {
     Alert.alert("Delete Item", "Are you sure?", [
       { text: "Cancel", style: "cancel" },
       {
         text: "Delete",
         style: "destructive",
-        onPress: () =>
-          setExpiringItems(prev => prev.filter(item => item.id !== itemId)),
+        onPress: () => handleRealDelete(itemId),
+          // setExpiringItems(prev => prev.filter(item => item.id !== itemId)),
       }
     ]);
   };
