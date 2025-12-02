@@ -12,6 +12,7 @@ import {
 } from 'react-native';
 import { Bell, ChefHat } from 'lucide-react-native';
 import { useAuth } from '../src/contexts/AuthContext';
+import { useRouter } from 'expo-router';
 
 import StatsCard from '../src/components/StatsCard';
 import ActionButtons from '../src/components/ActionButtons';

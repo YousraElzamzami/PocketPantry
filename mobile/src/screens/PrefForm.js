@@ -206,17 +206,11 @@ export default function PrefForm() {
     setLoading(true);
 
     try {
-      // const token = await SecureStore.getItemAsync('userToken');
-      const token = 'placeholder-auth-token';
-
-      
       const response = await fetch(`${API_URL}/users/preferences`, {
         method: 'POST',
         headers: {
           'Accept': 'application/json',
           'Content-Type': 'application/json',
-          // TODO: Add actual authentication header
-          'Authorization': `Bearer ${token}`,
         },
         body: JSON.stringify({
           user_id: parseInt(userId),
@@ -256,7 +250,6 @@ export default function PrefForm() {
           headers: {
             'Accept': 'application/json',
             'Content-Type': 'application/json',
-            'Authorization': `Bearer ${token}`,
           },
         });
         
