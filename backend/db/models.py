@@ -80,6 +80,7 @@ class PantryItem(Base):
     item_id = Column(Integer, ForeignKey("store_item.item_id"))
     date_added = Column(Date)
     expiration_date = Column(Date)
+    category = Column(String(100), nullable=True)
 
     user = relationship("User", back_populates="pantry_items")
     store_item = relationship("StoreItem", back_populates="pantry_items")

@@ -3,7 +3,7 @@ import { View, Text, TextInput, TouchableOpacity, StyleSheet, Alert } from "reac
 import { useRouter } from "expo-router";
 import { useAuth } from '../src/contexts/AuthContext';
 
-const API_URL = 'http://192.168.1.163:8000';
+const API_URL = "http://127.0.0.1:8000";
 
 export default function SignupScreen() {
   const router = useRouter();
@@ -38,6 +38,8 @@ export default function SignupScreen() {
           user_id: data.user_id,
           username: data.username,
           email: data.email,
+          has_preferences: data.has_preferences ?? false,
+          token: null,
         });
         
         Alert.alert("Success", `Welcome, ${data.username}! Let's set up your preferences.`);

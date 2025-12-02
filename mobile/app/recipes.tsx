@@ -14,6 +14,7 @@ import {
 import { useRouter } from 'expo-router';
 import { useAuth } from '../src/contexts/AuthContext';
 import BottomNav from '../src/components/BottomNav';
+const API_URL = "http://127.0.0.1:8000";
 
 interface Recipe {
   id: number;
@@ -50,10 +51,10 @@ export default function RecipesScreen() {
     
     try {
       console.log('📡 Calling backend API...');
-      console.log(`🔗 URL: http://192.168.1.163:8000/recipes/user/${user.user_id}/recipes`);
+      console.log(`🔗 URL: ${API_URL}/recipes/user/${user.user_id}/recipes`);
       
       // Call backend to get saved recipes from database (much faster)
-      const response = await fetch(`http://192.168.1.163:8000/recipes/user/${user.user_id}/recipes`);
+     const response = await fetch(`${API_URL}/recipes/user/${user.user_id}/recipes`);
       
       if (!response.ok) {
        console.error(`❌ API Error: ${response.status} ${response.statusText}`);

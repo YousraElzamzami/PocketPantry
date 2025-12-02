@@ -10,8 +10,9 @@ import {
   StyleSheet,
   Platform,
 } from 'react-native';
-import { Bell } from 'lucide-react-native';
+import { Bell, ChefHat } from 'lucide-react-native';
 import { useAuth } from '../src/contexts/AuthContext';
+
 import StatsCard from '../src/components/StatsCard';
 import ActionButtons from '../src/components/ActionButtons';
 import ExpiringItemsList from '../src/components/ExpiringItemsList';
@@ -20,7 +21,9 @@ import ImpactCard from '../src/components/ImpactCard';
 import BottomNav from '../src/components/BottomNav';
 import AddItemModal from '../src/components/AddItemModal';
 
-const API_URL = 'http://192.168.1.163:8000';
+import { useFocusEffect } from "@react-navigation/native";
+
+const API_URL = "http://127.0.0.1:8000";
 
 interface Item {
   id: number;
@@ -31,43 +34,46 @@ interface Item {
 
 interface Recipe {
   id: number;
-  name: string;
   matchRate: number;
   time: string;
+  name: string;
 }
 
 export default function HomeScreen() {
   const { user } = useAuth();
-  
-  // Start with empty items for new users
+
+  // Pantry items for logged-in user
   const [expiringItems, setExpiringItems] = useState<Item[]>([]);
 
-  // Empty recipes for new users
-  const [suggestedRecipes] = useState<Recipe[]>([]);
+  // Static recipes (placeholder until backend recommendations exist)
+  const [suggestedRecipes] = useState<Recipe[]>([
+    { id: 1, name: 'Strawberry Smoothie', matchRate: 95, time: '5 min' },
+    { id: 2, name: 'Grilled Chicken Salad', matchRate: 87, time: '20 min' }
+  ]);
 
   const [isModalVisible, setIsModalVisible] = useState(false);
-  
-  // Load user's pantry items on mount
-  useEffect(() => {
-    if (user) {
-      loadPantryItems();
-    }
-  }, [user]);
-  
+
+  // Load pantry items
   const loadPantryItems = async () => {
     if (!user) return;
-    
+
     try {
-      const response = await fetch(`${API_URL}/pantry/${user.user_id}`);
+      const response = await fetch(`${API_URL}/pantry/user/${user.user_id}`);
+
       if (response.ok) {
         const data = await response.json();
-        // Transform backend data to match UI format
-        const items = data.map((item: any) => ({
-          id: item.pantry_id,
-          name: item.item_name,
-          category: item.category || 'Other',
-          daysLeft: Math.ceil((new Date(item.expiration_date).getTime() - new Date().getTime()) / (1000 * 60 * 60 * 24)),
+
+        const items: Item[] = data.items.map((item: any) => ({
+          id: item.pantry_item_id,
+          name: item.name,
+          category: item.category || "Other",
+          daysLeft: Math.ceil(
+            (new Date(item.expiration_date).getTime() -
+              new Date().getTime()) /
+            (1000 * 60 * 60 * 24)
+          ),
         }));
+
         setExpiringItems(items);
       }
     } catch (error) {
@@ -75,17 +81,27 @@ export default function HomeScreen() {
     }
   };
 
+  useEffect(() => {
+    if (user) loadPantryItems();
+  }, [user]);
+
+  useFocusEffect(
+    React.useCallback(() => {
+      if (user) loadPantryItems();
+    }, [user])
+  );
+
+  // Add a new pantry item
   const handleAddItem = async (newItem: any) => {
     try {
       const response = await fetch(`${API_URL}/pantry/add`, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           user_id: user?.user_id,
           item_name: newItem.name,
-          expiration_date: newItem.expirationDate
+          expiration_date: newItem.expirationDate,
+          category: newItem.category 
         }),
       });
 
@@ -94,15 +110,14 @@ export default function HomeScreen() {
       if (response.ok) {
         const itemForUI = {
           ...newItem,
-          id: data.pantry_id || newItem.id 
+          id: data.pantry_id || newItem.id
         };
 
-        setExpiringItems([...expiringItems, itemForUI]);
+        setExpiringItems(prev => [...prev, itemForUI]);
         setIsModalVisible(false);
         Alert.alert('Success', `${newItem.name} saved to database!`);
       } else {
         Alert.alert('Error', 'Backend rejected the item');
-        console.log(data);
       }
     } catch (error) {
       console.error("Network Error:", error);
@@ -111,32 +126,28 @@ export default function HomeScreen() {
   };
 
   const handleDeleteItem = (itemId: number) => {
-    Alert.alert(
-      'Delete Item',
-      'Are you sure you want to remove this item?',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Delete',
-          style: 'destructive',
-          onPress: () => {
-            setExpiringItems(expiringItems.filter(item => item.id !== itemId));
-          }
-        }
-      ]
-    );
+    Alert.alert("Delete Item", "Are you sure?", [
+      { text: "Cancel", style: "cancel" },
+      {
+        text: "Delete",
+        style: "destructive",
+        onPress: () =>
+          setExpiringItems(prev => prev.filter(item => item.id !== itemId)),
+      }
+    ]);
   };
 
   return (
     <SafeAreaView style={styles.container}>
       <StatusBar barStyle="dark-content" />
-      
-      {/* Header */}
+
+      {/* Header (restored original) */}
       <View style={styles.header}>
         <View>
-          <Text style={styles.headerTitle}>Hi, {user?.username || 'there'}! 👋</Text>
-          <Text style={styles.headerSubtitle}>Welcome to PocketPantry</Text>
+          <Text style={styles.headerTitle}>PocketPantry</Text>
+          <Text style={styles.headerSubtitle}>Your smart food assistant</Text>
         </View>
+
         <TouchableOpacity style={styles.notificationButton}>
           <Bell color="#4B5563" size={24} />
           <View style={styles.notificationBadge} />
@@ -144,70 +155,41 @@ export default function HomeScreen() {
       </View>
 
       <ScrollView style={styles.content} showsVerticalScrollIndicator={false}>
-        {expiringItems.length === 0 ? (
-          // Empty state for new users
-          <View style={styles.emptyStateContainer}>
-            <Text style={styles.emptyStateTitle}>Welcome to PocketPantry! 🎉</Text>
-            <Text style={styles.emptyStateText}>
-              Start by adding items to your pantry to track expiration dates and get personalized recipe recommendations.
-            </Text>
-            
-            <ActionButtons 
-              onScanPress={() => console.log('Scan pressed')}
-              onAddManuallyPress={() => setIsModalVisible(true)}
-            />
-            
-            <View style={styles.emptyFeatures}>
-              <View style={styles.featureItem}>
-                <Text style={styles.featureIcon}>📅</Text>
-                <Text style={styles.featureText}>Track expiration dates</Text>
-              </View>
-              <View style={styles.featureItem}>
-                <Text style={styles.featureIcon}>🍳</Text>
-                <Text style={styles.featureText}>Get recipe suggestions</Text>
-              </View>
-              <View style={styles.featureItem}>
-                <Text style={styles.featureIcon}>🌱</Text>
-                <Text style={styles.featureText}>Reduce food waste</Text>
-              </View>
+
+        <StatsCard
+          itemCount={expiringItems.length}
+          expiringCount={expiringItems.filter(item => item.daysLeft <= 3).length}
+        />
+
+        <ActionButtons
+          onScanPress={() => console.log('Scan pressed')}
+          onAddManuallyPress={() => setIsModalVisible(true)}
+        />
+
+        <ExpiringItemsList
+          items={[...expiringItems]
+            .sort((a, b) => a.daysLeft - b.daysLeft)
+            .slice(0, 4)} 
+          onDeleteItem={handleDeleteItem}
+        />
+
+        <View style={styles.section}>
+          <View style={styles.sectionHeader}>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+              <ChefHat color="#059669" size={20} />
+              <Text style={styles.sectionTitle}>Recipe Ideas</Text>
             </View>
+            <TouchableOpacity>
+              <Text style={styles.viewAllButton}>See More</Text>
+            </TouchableOpacity>
           </View>
-        ) : (
-          // Existing content for users with items
-          <>
-            <StatsCard 
-              itemCount={expiringItems.length}
-              expiringCount={expiringItems.filter(item => item.daysLeft <= 3).length}
-            />
 
-            <ActionButtons 
-              onScanPress={() => console.log('Scan pressed')}
-              onAddManuallyPress={() => setIsModalVisible(true)}
-            />
+          {suggestedRecipes.map(recipe => (
+            <RecipeCard key={recipe.id} recipe={recipe} />
+          ))}
+        </View>
 
-            <ExpiringItemsList 
-              items={expiringItems}
-              onDeleteItem={handleDeleteItem}
-            />
-
-            {suggestedRecipes.length > 0 && (
-              <View style={styles.section}>
-                <View style={styles.sectionHeader}>
-                  <Text style={styles.sectionTitle}>Recipe Ideas</Text>
-                  <TouchableOpacity>
-                    <Text style={styles.viewAllButton}>See More</Text>
-                  </TouchableOpacity>
-                </View>
-                
-                {suggestedRecipes.map(recipe => (
-                  <RecipeCard key={recipe.id} recipe={recipe} />
-                ))}
-              </View>
-            )}
-
-            <ImpactCard />
-          </>
-        )}
+        <ImpactCard />
       </ScrollView>
 
       <BottomNav />
@@ -222,10 +204,7 @@ export default function HomeScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#F9FAFB',
-  },
+  container: { flex: 1, backgroundColor: '#F9FAFB' },
   header: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -246,10 +225,7 @@ const styles = StyleSheet.create({
     color: '#6B7280',
     marginTop: 2,
   },
-  notificationButton: {
-    position: 'relative',
-    padding: 8,
-  },
+  notificationButton: { position: 'relative', padding: 8 },
   notificationBadge: {
     position: 'absolute',
     top: 8,
@@ -259,14 +235,8 @@ const styles = StyleSheet.create({
     backgroundColor: '#EF4444',
     borderRadius: 4,
   },
-  content: {
-    flex: 1,
-    paddingHorizontal: 20,
-    paddingTop: 20,
-  },
-  section: {
-    marginBottom: 24,
-  },
+  content: { flex: 1, paddingHorizontal: 20, paddingTop: 20 },
+  section: { marginBottom: 24 },
   sectionHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -281,52 +251,6 @@ const styles = StyleSheet.create({
   viewAllButton: {
     fontSize: 14,
     color: '#059669',
-    fontWeight: '500',
-  },
-  emptyStateContainer: {
-    flex: 1,
-    paddingTop: 40,
-    paddingHorizontal: 20,
-    alignItems: 'center',
-  },
-  emptyStateTitle: {
-    fontSize: 24,
-    fontWeight: 'bold',
-    color: '#1F2937',
-    textAlign: 'center',
-    marginBottom: 12,
-  },
-  emptyStateText: {
-    fontSize: 16,
-    color: '#6B7280',
-    textAlign: 'center',
-    marginBottom: 32,
-    lineHeight: 24,
-  },
-  emptyFeatures: {
-    width: '100%',
-    marginTop: 32,
-    gap: 20,
-  },
-  featureItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#FFFFFF',
-    padding: 16,
-    borderRadius: 12,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.05,
-    shadowRadius: 2,
-    elevation: 2,
-  },
-  featureIcon: {
-    fontSize: 32,
-    marginRight: 16,
-  },
-  featureText: {
-    fontSize: 16,
-    color: '#374151',
     fontWeight: '500',
   },
 });

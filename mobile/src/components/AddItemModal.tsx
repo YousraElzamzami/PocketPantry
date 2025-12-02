@@ -28,11 +28,14 @@ export default function AddItemModal({ visible, onClose, onAddItem }: AddItemMod
 
   const categories = ['Dairy', 'Produce', 'Meat', 'Grains', 'Snacks', 'Beverages', 'Other'];
 
-  const handleAddItem = () => {
+const handleAddItem = () => {
+    console.log("DEBUG — itemCategory currently:", itemCategory);  // <—— ADD THIS
+
     if (!itemName.trim()) {
       Alert.alert('Error', 'Please enter an item name');
       return;
     }
+
     if (!itemCategory) {
       Alert.alert('Error', 'Please select a category');
       return;
@@ -50,12 +53,11 @@ export default function AddItemModal({ visible, onClose, onAddItem }: AddItemMod
     };
 
     onAddItem(newItem);
-    
-    // Reset form
+
     setItemName('');
     setItemCategory('');
     setExpirationDate(new Date());
-  };
+};
 
   return (
     <Modal

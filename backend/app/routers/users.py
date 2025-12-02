@@ -54,6 +54,15 @@ def get_current_user(
     )
     if not user:
         raise HTTPException(status_code=401, detail="User not found")
+    # check if the user already has preferences 
+    has_prefs = (
+        db.query(models.TempUserPreferences)
+        .filter(models.TempUserPreferences.user_id == user_id)
+        .first()
+        is not None
+    )
+
+    user.has_preferences = has_prefs
 
     return user
 

@@ -3,6 +3,9 @@ from sqlalchemy.orm import Session
 from pydantic import BaseModel
 from datetime import date, timedelta
 import dateutil.parser
+from sqlalchemy import func
+import os
+import requests
 
 # Imports based on your project structure
 from db.rds_db import SessionLocal
@@ -13,6 +16,7 @@ router = APIRouter(
     tags=["pantry"],
     responses={404: {"description": "Not found"}},
 )
+SPOON_API_KEY = os.getenv("SPOONACULAR_KEY") 
 
 # get db since it's not in rds_db.py
 def get_db():
@@ -27,20 +31,54 @@ class PantryAddRequest(BaseModel):
     user_id: int
     item_name: str
     expiration_date: str | None = None
+    category: str | None = None
 
 @router.post("/add")
 def add_to_pantry(request: PantryAddRequest, db: Session = Depends(get_db)):
+    print("CATEGORY RECEIVED:", request.category)
+    # normalize incoming name
+    normalized_name = request.item_name.strip().lower()
     
     # Check if item exists in StoreItem
-    store_item = db.query(models.StoreItem).filter(models.StoreItem.item_name == request.item_name).first()
+    store_item = (
+        db.query(models.StoreItem)
+        .filter(func.lower(models.StoreItem.item_name) == normalized_name)
+        .first()
+    )
     
     #If not, create it
     if not store_item:
+        
+        url = f"https://api.spoonacular.com/food/ingredients/search"
+        params = {
+            "query": normalized_name,
+            "number": 1,
+            "apiKey": SPOON_API_KEY
+        }
+
+        spoon_res = requests.get(url, params=params)
+        data = spoon_res.json()
+
+        # If Spoonacular found nothing = reject
+        if not data.get("results"):
+            raise HTTPException(
+                status_code=400,
+                detail=f"Ingredient '{request.item_name}' not found in database or Spoonacular."
+            )
+
+        result = data["results"][0]
+        spoon_id = result["id"]
+        real_name = result["name"]
+        image = result.get("image", "")
+
+        # 3. Create a real StoreItem entry with the actual Spoonacular ID
         store_item = models.StoreItem(
-            item_name=request.item_name,
-            shelf_life=7,  # Default shelf life
-            image_url=""
+            item_name=real_name,
+            spoonacular_id=spoon_id,
+            image_url=image,  # FIX: store ONLY filename
+            shelf_life=7  # can improve later using proper shelf life table
         )
+
         db.add(store_item)
         db.commit()
         db.refresh(store_item)
@@ -57,7 +95,8 @@ def add_to_pantry(request: PantryAddRequest, db: Session = Depends(get_db)):
         user_id=request.user_id,
         item_id=store_item.item_id,
         date_added=date.today(),
-        expiration_date=final_exp_date
+        expiration_date=final_exp_date,
+        category=request.category
     )
     
     db.add(new_pantry_item)
@@ -69,3 +108,76 @@ def add_to_pantry(request: PantryAddRequest, db: Session = Depends(get_db)):
         "item": store_item.item_name, 
         "pantry_id": new_pantry_item.pantry_item_id
     }
+
+@router.get("/user/{user_id}")
+def get_user_pantry(user_id: int, db: Session = Depends(get_db)):
+
+    BASE = "https://spoonacular.com/cdn/ingredients_500x500/"
+
+    items = (
+        db.query(models.PantryItem)
+        .filter(models.PantryItem.user_id == user_id)
+        .all()
+    )
+
+    # FIX: must live inside this function
+    def fix_image(url):
+        if not url:
+            return None
+        if url.startswith("http"):
+            return url
+        return f"{BASE}{url}"
+
+    return {
+        "items": [
+            {
+                "pantry_item_id": i.pantry_item_id,
+                "name": i.store_item.item_name,
+                "image_url": fix_image(i.store_item.image_url),
+                "expiration_date": i.expiration_date,
+                "category": i.category
+            }
+            for i in items
+        ]
+    }
+
+@router.delete("/{pantry_item_id}")
+def delete_pantry_item(pantry_item_id: int, db: Session = Depends(get_db)):
+
+    item = db.query(models.PantryItem).filter(models.PantryItem.pantry_item_id == pantry_item_id).first()
+
+    if not item:
+        raise HTTPException(status_code=404, detail="Pantry item not found")
+
+    db.delete(item)
+    db.commit()
+
+    return {"status": "deleted", "id": pantry_item_id}
+
+class PantryUpdateRequest(BaseModel):
+    expiration_date: str | None = None
+    category: str | None = None
+
+@router.put("/{pantry_item_id}")
+def update_pantry_item(pantry_item_id: int, request: PantryUpdateRequest, db: Session = Depends(get_db)):
+    item = (
+        db.query(models.PantryItem)
+        .filter(models.PantryItem.pantry_item_id == pantry_item_id)
+        .first()
+    )
+
+    if not item:
+        raise HTTPException(status_code=404, detail="Pantry item not found")
+
+    # Update expiration date
+    if request.expiration_date:
+        item.expiration_date = dateutil.parser.parse(request.expiration_date).date()
+
+    # Update category
+    if request.category:
+        item.category = request.category
+
+    db.commit()
+    db.refresh(item)
+
+    return {"status": "updated", "id": pantry_item_id}

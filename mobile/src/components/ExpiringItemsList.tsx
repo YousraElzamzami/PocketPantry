@@ -1,6 +1,7 @@
 import React from 'react';
 import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import { Clock } from 'lucide-react-native';
+import { useRouter } from 'expo-router';
 
 interface Item {
   id: number;
@@ -15,6 +16,8 @@ interface ExpiringItemsListProps {
 }
 
 export default function ExpiringItemsList({ items, onDeleteItem }: ExpiringItemsListProps) {
+  const router = useRouter();
+
   return (
     <View style={styles.section}>
       <View style={styles.sectionHeader}>
@@ -22,11 +25,12 @@ export default function ExpiringItemsList({ items, onDeleteItem }: ExpiringItems
           <Clock color="#F97316" size={20} />
           <Text style={styles.sectionTitle}>Expiring Soon</Text>
         </View>
-        <TouchableOpacity>
+
+        <TouchableOpacity onPress={() => router.push("/pantry")}>
           <Text style={styles.viewAllButton}>View All</Text>
         </TouchableOpacity>
       </View>
-      
+
       {items.length === 0 ? (
         <View style={styles.emptyState}>
           <Text style={styles.emptyStateText}>No items yet. Add some to get started!</Text>
@@ -34,26 +38,31 @@ export default function ExpiringItemsList({ items, onDeleteItem }: ExpiringItems
       ) : (
         items
           .sort((a, b) => a.daysLeft - b.daysLeft)
-          .map(item => (
-            <TouchableOpacity 
-              key={item.id} 
+          .map((item) => (
+            <TouchableOpacity
+              key={item.id}
               style={styles.expiringItem}
               onLongPress={() => onDeleteItem(item.id)}
             >
               <View style={styles.expiringItemLeft}>
-                <View style={[
-                  styles.expiringDot,
-                  item.daysLeft <= 2 ? styles.dotRed : styles.dotOrange
-                ]} />
+                <View
+                  style={[
+                    styles.expiringDot,
+                    item.daysLeft <= 2 ? styles.dotRed : styles.dotOrange,
+                  ]}
+                />
                 <View>
                   <Text style={styles.itemName}>{item.name}</Text>
                   <Text style={styles.itemCategory}>{item.category}</Text>
                 </View>
               </View>
-              <Text style={[
-                styles.daysLeft,
-                item.daysLeft <= 2 ? styles.daysLeftRed : styles.daysLeftOrange
-              ]}>
+
+              <Text
+                style={[
+                  styles.daysLeft,
+                  item.daysLeft <= 2 ? styles.daysLeftRed : styles.daysLeftOrange,
+                ]}
+              >
                 {item.daysLeft} days
               </Text>
             </TouchableOpacity>
