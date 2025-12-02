@@ -4,6 +4,8 @@ from sqlalchemy.orm import Session
 from app.dependencies import get_db
 from pocketPantryAlgs.ingredientEvaluation import ingredient_evaluation_function
 
+from pocketPantryAlgs.recipeEvaluation import fetch_user_recipes
+
 router = APIRouter(
     prefix="/ingredientEval",
     tags=["ingredientEval"],
@@ -20,3 +22,11 @@ def get_ingredient_scores(
         "ingredients": scores,
         "count": len(scores),
     }
+
+@router.get("/userRecipes/{user_id}")
+def get_user_recipes(  user_id: int,
+    db: Session = Depends(get_db),):
+    user_recipes = fetch_user_recipes(db, user_id)
+    
+    return user_recipes
+    
