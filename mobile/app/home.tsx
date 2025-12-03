@@ -119,7 +119,7 @@ export default function HomeScreen() {
               onPress: () => router.push('/recipes')
             },
             {
-              text: "Remove All 🗑️", // <--- New Power Move
+              text: "Remove All 🗑️", 
               style: 'destructive',
               onPress: () => handleBulkDelete(expired)
             }
