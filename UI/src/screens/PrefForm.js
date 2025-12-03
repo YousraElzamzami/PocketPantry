@@ -11,7 +11,7 @@ import {
 } from 'react-native';
 
 // TODO: Replace with actual API URL from your api.js service
-const API_URL = 'http://127.0.0.1:8000';
+const API_URL = "http://10.3.58.88:8000";
 
 export default function PrefForm({ navigation, route }) {
   const { user_id } = route.params;

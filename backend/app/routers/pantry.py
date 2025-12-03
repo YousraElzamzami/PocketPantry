@@ -16,7 +16,7 @@ router = APIRouter(
     tags=["pantry"],
     responses={404: {"description": "Not found"}},
 )
-SPOON_API_KEY = os.getenv("SPOONACULAR_KEY") 
+SPOON_API_KEY = os.getenv("SPOONACULAR_API_KEY") 
 
 # get db since it's not in rds_db.py
 def get_db():

@@ -27,7 +27,7 @@ async def test_endpoint():
     }
 
 @router.get("/search")
-async def search_recipes(query: str = "pasta", maxFat: int = 25, number: int = 2):
+async def search_recipes(query: str, maxFat: int = None, number: int = 10):
     """Search for recipes from Spoonacular API based on query parameters"""
     
     # Validate API key
@@ -122,10 +122,6 @@ async def get_personalized_recipes(user_id: int, db: Session = Depends(get_db)):
         if allergies:
             params["intolerances"] = ','.join(allergies)
             logger.info(f"Using intolerances filter: {params['intolerances']}")
-    
-    # Add favorite ingredients if specified
-    if user_prefs.favorite_ingredients:
-        params["includeIngredients"] = user_prefs.favorite_ingredients
     
     # Add disliked ingredients if specified
     if user_prefs.disliked_ingredients:
@@ -257,7 +253,6 @@ async def get_recipe_information(recipe_id: int, includeNutrition: bool = False)
     except Exception as e:
         logger.error(f"Unexpected error: {e}")
         raise HTTPException(status_code=500, detail=str(e))
-
 
 @router.get("/user/{user_id}/recipes")
 async def get_user_recipes_bulk(user_id: int, db: Session = Depends(get_db)):

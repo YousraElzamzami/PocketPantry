@@ -1,39 +1,89 @@
-from datetime import datetime 
-from fastapi import FastAPI
-from db.rds_db import engine, Base, SessionLocal
-from dotenv import load_dotenv
+from datetime import datetime, date
+from typing import List, Dict, Any
+
+from sqlalchemy.orm import Session
+from db.rds_db import SessionLocal
+from db import models
 
 
-"""
-Functions to create:
-fetchIngredients(userJWT or sessionLocal thingy)
-- takes input of user jwt 
-- look at the crud.py file in the app directory 
-- return list of datacells from postgresql db associated with current logged in user 
+CONSTANT_SCORE = 10.0
 
-calculateDaysUntilExpiration(ingredientDataCell)
-- takes ingredient data cell and returns days until expiration for an indvidual ingredient 
 
-ingredientEvaluationFunction(userJWT)
-- 
+def fetch_pantry_items(db: Session, user_id: int) -> List[models.PantryItem]:
+    """
+    fetch all pantry items for the given user.
+    """
+    return (
+        db.query(models.PantryItem)
+        .filter(models.PantryItem.user_id == user_id)
+        .all()
+    )
 
-Pseudocode:
-- Retrieve all ingredients stored with associated user that is logged in
-- use the JWT token that is associated with the user's login from the main app
-to access that user's userID to then poll for all the ingredients that the user has in
-their pantry 
-- compare ingredient entered expiration date to current date time 
-- standard constant: 10
-- if ingredient is within 5 days of expiration, multiply the constant by number of days
-the ingredient has left, eg. if ingredient has 4 days left, 10 x 4
-- take reciprocal of ingredients days + 1 until expiration and multiply the constant by 
-the reciprocal to get the score 
-- what do we do when ingredients are expired
-    - have an expiration marker that leads to the entry being marked off in the database as expired 
-    - when an ingredient has been marked as expired, recompute the entire process to update the
-    user's recipes that are recommended to no longer account for the expired ingredient 
-- How can i take the quantity of the ingredient into account as well for the future?
-- things to take into account possible for future improvements:
-    - state of the ingredient: opened, closed
-    - confidence of expiration when the ingredients expiration is estimated (eventual feature) vs the exact expiration date entered
-"""
+
+def calculate_days_until_expiration(pantry_item: models.PantryItem) -> int:
+    """
+    Returns number of days until expiration:
+    >0  : days left
+    =0  : expires today
+    <0  : already expired
+    """
+    # today = datetime.utcnow().date() also works
+    today: date = date.today()
+
+    exp_date = pantry_item.expiration_date  # already a Date
+    delta = exp_date - today
+    return delta.days
+
+
+def ingredient_evaluation_function(db: Session, user_id: int) -> List[Dict[str, Any]]:
+    """
+    Core evaluation algorithm based on pantry items.
+
+    - Retrieve all PantryItem rows for the given user.
+    - Compare each item's expiration_date to the current date.
+    - Use constant 10.
+    - If item is expired, score = 0.
+    - Else score = CONSTANT_SCORE * (1 / (days_left + 1)).
+    """
+    pantry_items = fetch_pantry_items(db, user_id)
+    results: List[Dict[str, Any]] = []
+
+    for item in pantry_items:
+        days_left = calculate_days_until_expiration(item)
+        expired = days_left < 0
+
+        if expired:
+            score = 0.0
+        else:
+            # closer to expiration → larger score
+            score = CONSTANT_SCORE * (1.0 / (days_left + 1))
+
+            # FUTURE: quantity, opened/closed, confidence, etc.
+
+        results.append(
+            {
+                "pantry_item_id": item.pantry_item_id,
+                "item_id": item.item_id,
+                "item_name": item.store_item.item_name if item.store_item else None,
+                "expiration_date": item.expiration_date,
+                "days_until_expiration": days_left,
+                "expired": expired,
+                "score": score,
+            }
+        )
+
+    return results
+
+
+def evaluate_ingredients_for_user(user_id: int) -> List[Dict[str, Any]]:
+    """
+    convenience wrapper that opens its own DB session (for manual testing).
+    """
+    db = SessionLocal()
+    try:
+        scores = ingredient_evaluation_function(db, user_id)
+        #print so i can just see it live 
+        print(scores)
+        return scores
+    finally:
+        db.close()

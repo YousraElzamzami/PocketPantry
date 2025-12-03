@@ -12,6 +12,7 @@ import {
 } from 'react-native';
 import { Bell, ChefHat } from 'lucide-react-native';
 import { useAuth } from '../src/contexts/AuthContext';
+import { useRouter } from 'expo-router';
 
 import StatsCard from '../src/components/StatsCard';
 import ActionButtons from '../src/components/ActionButtons';
@@ -22,10 +23,7 @@ import BottomNav from '../src/components/BottomNav';
 import AddItemModal from '../src/components/AddItemModal';
 
 import { useFocusEffect } from "@react-navigation/native";
-
-import { useRouter } from 'expo-router';
-
-const API_URL = "http://192.168.1.177:8000";
+import { API_URL } from '../src/services/api';
 
 interface Item {
   id: number;

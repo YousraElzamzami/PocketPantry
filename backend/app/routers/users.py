@@ -37,7 +37,7 @@ def register_user(payload: UserCreate, db: Session = Depends(get_db)):
 def get_current_user(
     credentials: HTTPAuthorizationCredentials = Depends(bearer),
     db: Session = Depends(get_db),
-):
+    ):
     token = credentials.credentials
     token_data = decode_token(token)  # returns TokenData
 

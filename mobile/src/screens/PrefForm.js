@@ -12,9 +12,7 @@ import {
 } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useAuth } from '../contexts/AuthContext';
-
-// TODO: Replace with actual API URL from your api.js service
-const API_URL = 'http://127.0.0.1:8000';
+import { API_URL } from '../services/api';
 
 export default function PrefForm() {
   // Get userId from route params
@@ -208,17 +206,11 @@ export default function PrefForm() {
     setLoading(true);
 
     try {
-      // const token = await SecureStore.getItemAsync('userToken');
-      const token = 'placeholder-auth-token';
-
-      
       const response = await fetch(`${API_URL}/users/preferences`, {
         method: 'POST',
         headers: {
           'Accept': 'application/json',
           'Content-Type': 'application/json',
-          // TODO: Add actual authentication header
-          'Authorization': `Bearer ${token}`,
         },
         body: JSON.stringify({
           user_id: parseInt(userId),
@@ -258,7 +250,6 @@ export default function PrefForm() {
           headers: {
             'Accept': 'application/json',
             'Content-Type': 'application/json',
-            'Authorization': `Bearer ${token}`,
           },
         });
         
