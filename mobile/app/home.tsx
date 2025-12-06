@@ -25,6 +25,8 @@ import AddItemModal from '../src/components/AddItemModal';
 import { useFocusEffect } from "@react-navigation/native";
 import { API_URL } from '../src/services/api';
 
+import { useLocalSearchParams } from 'expo-router';
+
 interface Item {
   id: number;
   name: string;
@@ -56,6 +58,41 @@ export default function HomeScreen() {
 
   const [isModalVisible, setIsModalVisible] = useState(false);
 
+
+  const params = useLocalSearchParams();
+  const [scannedData, setScannedData] = useState<{ name: string; category: string } | null>(null);
+
+  // Listen for return from Scanner
+  useEffect(() => {
+    // Debug Log
+    if (params.scannedName) {
+        console.log("📥 Home Received Scan:", params.scannedName, params.scannedCategory);
+    }
+
+    if (params.scannedName) {
+      const name = Array.isArray(params.scannedName) 
+        ? params.scannedName[0] 
+        : params.scannedName;
+        
+      const category = Array.isArray(params.scannedCategory) 
+        ? params.scannedCategory[0] 
+        : params.scannedCategory;
+
+      // Only update if we have a valid name
+      if (name && name !== "null") {
+          setScannedData({
+            name: name,
+            category: category || 'Other'
+          });
+          
+          setIsModalVisible(true);
+          
+          // Clear params to prevent loops
+          router.setParams({ scannedName: null, scannedCategory: null });
+      }
+    }
+  }, [params.scannedName]);
+  
   // Load pantry items
   const loadPantryItems = async () => {
     if (!user) return;
@@ -293,7 +330,8 @@ export default function HomeScreen() {
         />
 
         <ActionButtons
-          onScanPress={() => console.log('Scan pressed')}
+          //onScanPress={() => console.log('Scan pressed')}
+          onScanPress={() => router.push('/scanner')}
           onAddManuallyPress={() => setIsModalVisible(true)}
         />
 
@@ -327,8 +365,13 @@ export default function HomeScreen() {
 
       <AddItemModal
         visible={isModalVisible}
-        onClose={() => setIsModalVisible(false)}
+        onClose={() => {
+          setIsModalVisible(false)
+          setScannedData(null); // Reset so we don't scan the same thing twice
+          router.setParams({ scannedName: null }); 
+        }}
         onAddItem={handleAddItem}
+        initialValues={scannedData}
       />
     </SafeAreaView>
   );

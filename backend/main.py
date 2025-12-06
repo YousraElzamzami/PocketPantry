@@ -3,7 +3,7 @@ from fastapi.middleware.cors import CORSMiddleware
 import os
 from dotenv import load_dotenv
 from db.rds_db import engine, Base, SessionLocal
-from app.routers import users, auth, recipes, pantry, ingredientEvalDemo, notifications
+from app.routers import users, auth, recipes, pantry, ingredientEvalDemo, notifications, scanner
 from sqlalchemy import text
 
 load_dotenv()  # Load environment variables
@@ -30,6 +30,7 @@ app.include_router(recipes.router)
 app.include_router(pantry.router)
 app.include_router(ingredientEvalDemo.router)
 app.include_router(notifications.router)
+app.include_router(scanner.router)
 
 @app.get("/")
 def read_root():
