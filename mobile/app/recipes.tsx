@@ -50,13 +50,33 @@ export default function RecipesScreen() {
       // Call backend to get saved recipes from database (much faster)
       const response = await fetch(`${API_URL}/recipes/user/${user.user_id}/recipes`);
 
+
       if (!response.ok) {
         console.error(`❌ API Error: ${response.status} ${response.statusText}`);
         console.error(`❌ Response text: ${await response.text()}`);
         throw new Error(`Failed to fetch recipes: ${response.statusText}`);
       }
       const data = await response.json();
+      // these are the recipe scores 
 
+      /*
+      This is causing a lot of issues but i dont understand why 
+      if (!recipeScoresResponse.ok) {
+        console.error(`❌ API Error: ${recipeScoresResponse.status} ${recipeScoresResponse.statusText}`);
+        console.error(`❌ Response text: ${await recipeScoresResponse.text()}`);
+        throw new Error(`Failed to fetch recipes: ${recipeScoresResponse.statusText}`);
+      }
+
+      const recipeScoreData = await recipeScoresResponse.json();
+
+      const scoreMap: Record<number, number> = {};
+      if (recipeScoreData.scored_recipes) {
+        recipeScoreData.scored_recipes.forEach((item: any) => {
+          scoreMap[item.recipe_id] = item.score; 
+        });
+      }
+      console.log("score map has been retrieved in frontend succesfully", scoreMap);
+      */
       // Map the recipes to include servings, time, and calories
       const recipesWithInfo = data.recipes.map((recipe: any) => {
         console.log('Processing recipe:', recipe.id, 'servings:', recipe.servings, 'time:', recipe.readyInMinutes);
@@ -83,9 +103,12 @@ export default function RecipesScreen() {
           description: recipe.summary
             ? recipe.summary.replace(/<[^>]*>/g, '').substring(0, 150) + '...'
             : `A delicious recipe personalized for you based on your preferences.`,
+          //score: scoreMap[recipe.id] || 0
         };
       });
-
+      // sort recipes based on score 
+      //recipesWithInfo.sort((a: any, b: any) => b.score - a.score);
+      
       setRecipes(recipesWithInfo);
     } catch (err: any) {
       setError(err.message || 'Failed to load recipes');
