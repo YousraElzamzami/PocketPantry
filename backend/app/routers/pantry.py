@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, BackgroundTasks
 from sqlalchemy.orm import Session
 from pydantic import BaseModel
 from datetime import date, timedelta
@@ -34,7 +34,7 @@ class PantryAddRequest(BaseModel):
     category: str | None = None
 
 @router.post("/add")
-def add_to_pantry(request: PantryAddRequest, db: Session = Depends(get_db)):
+def add_to_pantry(request: PantryAddRequest, background_task: BackgroundTasks, db: Session = Depends(get_db)):
     print("CATEGORY RECEIVED:", request.category)
     # normalize incoming name
     normalized_name = request.item_name.strip().lower()
@@ -159,7 +159,7 @@ class PantryUpdateRequest(BaseModel):
     category: str | None = None
 
 @router.put("/{pantry_item_id}")
-def update_pantry_item(pantry_item_id: int, request: PantryUpdateRequest, db: Session = Depends(get_db)):
+def update_pantry_item(pantry_item_id: int, request: PantryUpdateRequest, background_task: BackgroundTasks, db: Session = Depends(get_db)):
     item = (
         db.query(models.PantryItem)
         .filter(models.PantryItem.pantry_item_id == pantry_item_id)

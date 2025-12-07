@@ -149,7 +149,9 @@ export default function PantryScreen() {
         <SafeAreaView style={styles.container}>
             <View style={styles.topBarWrapper}>
                 <View style={styles.topRow}>
-                    <TouchableOpacity style={styles.iconButton}>
+                    <TouchableOpacity
+                        style={styles.iconButton}
+                        onPress={() => router.push('/scanner')} >
                         <Camera color="#059669" size={22} />
                     </TouchableOpacity>
 
