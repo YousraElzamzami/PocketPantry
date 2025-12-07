@@ -5,6 +5,7 @@ from dotenv import load_dotenv
 from db.rds_db import engine, Base, SessionLocal
 from app.routers import users, auth, recipes, pantry, ingredientEvalDemo
 from sqlalchemy import text
+from db import models  
 
 load_dotenv()  # Load environment variables
 
@@ -19,10 +20,8 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-from db.rds_db import engine, Base
-from db import models  
-Base.metadata.create_all(bind=engine)
 
+Base.metadata.create_all(bind=engine)
 
 app.include_router(users.router)
 app.include_router(auth.router)

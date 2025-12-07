@@ -1,7 +1,5 @@
-# app/crud.py
 from sqlalchemy.orm import Session
 from db import models
-
 
 
 def get_user_by_email(db: Session, email: str) -> models.User | None:
