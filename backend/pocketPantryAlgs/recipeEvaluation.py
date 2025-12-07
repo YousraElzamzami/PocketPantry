@@ -31,6 +31,9 @@ async def recipe_evaluation_function(db:Session, user_id:int ):
                 currRecipeScore += pantryScoreMap[ing_id]
         
         recipeScores[recipeID] = currRecipeScore
+    
+    # sort the scores 
+    
     return recipeScores
 
 

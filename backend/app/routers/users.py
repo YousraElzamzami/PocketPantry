@@ -1,7 +1,7 @@
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import FastAPI, APIRouter, Depends, HTTPException, status, BackgroundTasks
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from sqlalchemy.orm import Session
-
+from app.services.background_jobs import generate_recipes_background_task
 from app.schemas import UserCreate, UserOut, UserPreferences, UserPreferencesResponse
 from app.dependencies import get_db
 from app.routers.auth_helpers import get_password_hash, decode_token
@@ -68,7 +68,7 @@ def get_current_user(
 
 
 @router.post("/preferences", response_model=UserPreferencesResponse, status_code=status.HTTP_200_OK)
-def save_user_preferences(preferences: UserPreferences, db: Session = Depends(get_db)):
+def save_user_preferences(preferences: UserPreferences, background_tasks: BackgroundTasks, db: Session = Depends(get_db),):
     """Save user preferences to temporary table"""
     print("\n" + "="*50)
     print("USER PREFERENCES RECEIVED")
@@ -109,7 +109,8 @@ def save_user_preferences(preferences: UserPreferences, db: Session = Depends(ge
     
     print(f"✓ Preferences saved to temp table for user: {temp_prefs.user_id}")
     print("="*50 + "\n")
-    
+    background_tasks.add_task(generate_recipes_background_task, preferences.user_id)
+
     return {
         "message": f"Preferences saved successfully to temp table (User ID: {temp_prefs.user_id})",
         "preferences": preferences

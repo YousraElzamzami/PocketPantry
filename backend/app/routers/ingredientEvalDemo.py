@@ -26,6 +26,6 @@ async def get_user_recipe_scores(  user_id: int,
     recipes = await recipe_evaluation_function(db, user_id)
 
     return {
-        "userRecipes": recipes,
+        "userRecipeScores": recipes,
     }
     
