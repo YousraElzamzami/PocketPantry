@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   View,
   Text,
@@ -18,9 +18,10 @@ interface AddItemModalProps {
   visible: boolean;
   onClose: () => void;
   onAddItem: (item: any) => void;
+  initialValues?: { name: string; category: string } | null;
 }
 
-export default function AddItemModal({ visible, onClose, onAddItem }: AddItemModalProps) {
+export default function AddItemModal({ visible, onClose, onAddItem, initialValues }: AddItemModalProps) {
   const [itemName, setItemName] = useState('');
   const [itemCategory, setItemCategory] = useState('');
   const [expirationDate, setExpirationDate] = useState(new Date());
@@ -28,8 +29,22 @@ export default function AddItemModal({ visible, onClose, onAddItem }: AddItemMod
 
   const categories = ['Dairy', 'Produce', 'Meat', 'Grains', 'Snacks', 'Beverages', 'Other'];
 
+useEffect(() => {
+    // Only run if initialValues exists AND has a name
+    if (initialValues && initialValues.name) {
+      console.log("📝 Modal Filling:", initialValues); // Debug Log
+      
+      setItemName(initialValues.name);
+      
+      // Category Logic
+      const incCategory = (initialValues.category || "Other").toLowerCase();
+      const match = categories.find(c => c.toLowerCase() === incCategory);
+      setItemCategory(match || "Other");
+    }
+  }, [initialValues]);
+
 const handleAddItem = () => {
-    console.log("DEBUG — itemCategory currently:", itemCategory);  // <—— ADD THIS
+    console.log("DEBUG — itemCategory currently:", itemCategory);  
 
     if (!itemName.trim()) {
       Alert.alert('Error', 'Please enter an item name');

@@ -25,6 +25,8 @@ import AddItemModal from '../src/components/AddItemModal';
 import { useFocusEffect } from "@react-navigation/native";
 import { API_URL } from '../src/services/api';
 
+import { useLocalSearchParams } from 'expo-router';
+
 interface Item {
   id: number;
   name: string;
@@ -39,12 +41,14 @@ interface Recipe {
   name: string;
 }
 
+let pantryCache: Item[] = [];
+
 export default function HomeScreen() {
   const router = useRouter();
   const { user } = useAuth();
 
   // Pantry items for logged-in user
-  const [expiringItems, setExpiringItems] = useState<Item[]>([]);
+  const [expiringItems, setExpiringItems] = useState<Item[]>(pantryCache);
 
   // Static recipes (placeholder until backend recommendations exist)
   const [suggestedRecipes] = useState<Recipe[]>([
@@ -54,6 +58,41 @@ export default function HomeScreen() {
 
   const [isModalVisible, setIsModalVisible] = useState(false);
 
+
+  const params = useLocalSearchParams();
+  const [scannedData, setScannedData] = useState<{ name: string; category: string } | null>(null);
+
+  // Listen for return from Scanner
+  useEffect(() => {
+    // Debug Log
+    if (params.scannedName) {
+        console.log("📥 Home Received Scan:", params.scannedName, params.scannedCategory);
+    }
+
+    if (params.scannedName) {
+      const name = Array.isArray(params.scannedName) 
+        ? params.scannedName[0] 
+        : params.scannedName;
+        
+      const category = Array.isArray(params.scannedCategory) 
+        ? params.scannedCategory[0] 
+        : params.scannedCategory;
+
+      // Only update if we have a valid name
+      if (name && name !== "null") {
+          setScannedData({
+            name: name,
+            category: category || 'Other'
+          });
+          
+          setIsModalVisible(true);
+          
+          // Clear params to prevent loops
+          router.setParams({ scannedName: null, scannedCategory: null });
+      }
+    }
+  }, [params.scannedName]);
+  
   // Load pantry items
   const loadPantryItems = async () => {
     if (!user) return;
@@ -74,7 +113,7 @@ export default function HomeScreen() {
             (1000 * 60 * 60 * 24)
           ),
         }));
-
+        pantryCache = items;
         setExpiringItems(items);
       }
     } catch (error) {
@@ -82,74 +121,108 @@ export default function HomeScreen() {
     }
   };
 
-  useEffect(() => {
-    if (user) loadPantryItems();
-  }, [user]);
+  // useEffect(() => {
+  //   if (user) {
+  //     loadPantryItems();
+  //     checkNotifications();
+  //   }
+  // }, [user]);
 
   useFocusEffect(
     React.useCallback(() => {
-      if (user) loadPantryItems();
+      if (user) {
+        loadPantryItems();
+        checkNotifications();
+      }
     }, [user])
   );
 
-  useEffect(() => {
-    if (expiringItems.length > 0) {
-      checkForExpiredItems();
-    }
-  }, [expiringItems]);
+  // const checkForExpiredItems = () => {
+  //   const expired = expiringItems.filter(item => item.daysLeft <= 0);
 
-  const checkForExpiredItems = () => {
-    const expired = expiringItems.filter(item => item.daysLeft <= 0);
+  //   if (expired.length === 0) return;
 
-    if (expired.length === 0) return;
+  //   setTimeout(() => {
+  //     // SCENARIO 1: Multiple Items Expired
+  //     if (expired.length > 1) {
+  //       const names = expired.map(i => i.name).join(", ");
+  //       Alert.alert(
+  //         `⚠️ ${expired.length} Items Expired!`,
+  //         `The following items have expired: ${names}.`,
+  //         [
+  //           { text: "Ignore", style: "cancel" },
+  //           {
+  //             text: "Cook Something 🍳",
+  //             onPress: () => router.push('/recipes')
+  //           },
+  //           {
+  //             text: "Remove All 🗑️", 
+  //             style: 'destructive',
+  //             onPress: () => handleBulkDelete(expired)
+  //           }
+  //         ]
+  //       );
+  //     } 
+  //     // SCENARIO 2: Single Item (Keep the original logic)
+  //     else {
+  //       const item = expired[0];
+  //       Alert.alert(
+  //         "⚠️ Item Expired!",
+  //         `Your ${item.name} has expired. What would you like to do?`,
+  //         [
+  //           { text: "Ignore", style: "cancel" },
+  //           {
+  //             text: "Cook it Now 🍳",
+  //             onPress: () => router.push('/recipes')
+  //           },
+  //           {
+  //             text: "Quick Remove 🗑️",
+  //             style: 'destructive',
+  //             onPress: () => handleRealDelete(item.id)
+  //           }
+  //         ]
+  //       );
+  //     }
+  //   }, 500);
+  // };
+  const checkNotifications = async () => {
+    if (!user) return;
 
-    setTimeout(() => {
-      // SCENARIO 1: Multiple Items Expired
-      if (expired.length > 1) {
-        const names = expired.map(i => i.name).join(", ");
-        Alert.alert(
-          `⚠️ ${expired.length} Items Expired!`,
-          `The following items have expired: ${names}.`,
-          [
-            { text: "Ignore", style: "cancel" },
-            {
-              text: "Cook Something 🍳",
-              onPress: () => router.push('/recipes')
-            },
-            {
-              text: "Remove All 🗑️", 
-              style: 'destructive',
-              onPress: () => handleBulkDelete(expired)
-            }
-          ]
-        );
-      } 
-      // SCENARIO 2: Single Item (Keep the original logic)
-      else {
-        const item = expired[0];
-        Alert.alert(
-          "⚠️ Item Expired!",
-          `Your ${item.name} has expired. What would you like to do?`,
-          [
-            { text: "Ignore", style: "cancel" },
-            {
-              text: "Cook it Now 🍳",
-              onPress: () => router.push('/recipes')
-            },
-            {
-              text: "Quick Remove 🗑️",
-              style: 'destructive',
-              onPress: () => handleRealDelete(item.id)
-            }
-          ]
-        );
+    try {
+      const response = await fetch(`${API_URL}/notifications/expiration-check/${user.user_id}`);
+      const data = await response.json();
+
+      if (data.has_alert) {
+         // Wait a tiny bit for no race
+         setTimeout(() => {
+            Alert.alert(
+                "⚠️ Expiration Alert",
+                data.message, 
+                [
+                    { text: "Ignore", style: "cancel" },
+                    {
+                      text: "Cook Something 🍳",
+                      onPress: () => router.push('/recipes')
+                    },
+                    { 
+                        text: "Clean Up 🗑️", 
+                        style: 'destructive',
+                        // Pass the list of expired items from backend directly to bulk delete
+                        onPress: () => handleBulkDelete(data.expired_items) 
+                    }
+                ]
+            );
+         }, 1000);
       }
-    }, 500);
+    } catch (error) {
+      console.error("Notification check failed:", error);
+    }
   };
 
   const handleBulkDelete = async (itemsToDelete: any[]) => {
     const idsToDelete = new Set(itemsToDelete.map(i => i.id));
     setExpiringItems(prev => prev.filter(item => !idsToDelete.has(item.id)));
+    pantryCache = pantryCache.filter(item => !idsToDelete.has(item.id));
 
     //Send delete requests to backend in background
     try {
@@ -190,6 +263,8 @@ export default function HomeScreen() {
         setExpiringItems(prev => [...prev, itemForUI]);
         setIsModalVisible(false);
         Alert.alert('Success', `${newItem.name} saved to database!`);
+        loadPantryItems();
+        checkNotifications();
       } else {
         Alert.alert('Error', 'Backend rejected the item');
       }
@@ -208,6 +283,7 @@ export default function HomeScreen() {
       if (response.ok) {
         // Remove from UI immediately
         setExpiringItems(prev => prev.filter(item => item.id !== itemId));
+        pantryCache = pantryCache.filter(item => item.id !== itemId);
       } else {
         Alert.alert("Error", "Could not delete item from database.");
       }
@@ -254,7 +330,8 @@ export default function HomeScreen() {
         />
 
         <ActionButtons
-          onScanPress={() => console.log('Scan pressed')}
+          //onScanPress={() => console.log('Scan pressed')}
+          onScanPress={() => router.push('/scanner')}
           onAddManuallyPress={() => setIsModalVisible(true)}
         />
 
@@ -288,8 +365,13 @@ export default function HomeScreen() {
 
       <AddItemModal
         visible={isModalVisible}
-        onClose={() => setIsModalVisible(false)}
+        onClose={() => {
+          setIsModalVisible(false)
+          setScannedData(null); // Reset so we don't scan the same thing twice
+          router.setParams({ scannedName: null }); 
+        }}
         onAddItem={handleAddItem}
+        initialValues={scannedData}
       />
     </SafeAreaView>
   );
