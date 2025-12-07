@@ -6,6 +6,17 @@ from db.rds_db import engine, Base, SessionLocal
 from app.routers import users, auth, recipes, pantry, ingredientEvalDemo, notifications, scanner
 from sqlalchemy import text
 from db import models  
+import logging
+import sys
+
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
+    handlers=[logging.StreamHandler(sys.stdout)], 
+    force=True  
+)
+
+logger = logging.getLogger(__name__)
 
 load_dotenv()  # Load environment variables
 
@@ -39,9 +50,3 @@ def read_root():
 def health():
     return {"status": "ok"}
 
-try:
-    with SessionLocal() as s:
-        s.execute(text("SELECT 1"))
-    print("✅ DB connection OK, yayayay")
-except Exception as e:
-    print("DB connection failed:", e)

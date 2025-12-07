@@ -75,7 +75,7 @@ async def search_recipes(query: str, maxFat: int = None, number: int = 10):
         raise HTTPException(status_code=500, detail=f"Internal server error: {str(e)}")
 
 @router.get("/personalized/{user_id}")
-async def get_personalized_recipes(user_id: int, db: Session = Depends(get_db)):
+async def get_personalized_recipes(user_id: int,  db: Session = Depends(get_db)):
     """Get personalized recipes based on user preferences and save to user_recipe table"""
     
     # Validate API key
@@ -196,6 +196,9 @@ async def get_personalized_recipes(user_id: int, db: Session = Depends(get_db)):
             logger.info(f"="*50)
             logger.info(f"GET /recipes/personalized/{user_id} - COMPLETE")
             logger.info(f"="*50)
+
+            # this could be another place to call the algorithm to run as a background task,
+            # but it would need to happen after the stuff in this function has been completed
             
             return {
                 "user_id": user_id,
@@ -338,3 +341,24 @@ async def get_user_recipes_bulk(user_id: int, db: Session = Depends(get_db)):
     except Exception as e:
         logger.error(f"Unexpected error: {str(e)}")
         raise HTTPException(status_code=500, detail=f"Internal server error: {str(e)}")
+
+
+#create a get scored recipes router to connect to the frontend 
+@router.get("/storedRecipeScores/{user_id}")
+def get_user_recipe_scores(user_id:int, db: Session = Depends(get_db)):
+    results = (
+        db.query(models.UserRecipeScores)
+        .filter(models.UserRecipeScores.user_id == user_id)
+        .order_by(models.UserRecipeScores.recipe_score.desc()) # Sort high to low
+        .all()
+    )
+    return {
+        "user_id": user_id,
+        "scored_recipes": [
+            {
+                "recipe_id": row.recipe_id,
+                "score": row.recipe_score
+            }
+            for row in results
+        ]
+    }

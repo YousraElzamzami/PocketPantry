@@ -6,10 +6,13 @@ import dateutil.parser
 from sqlalchemy import func
 import os
 import requests
-
+from app.services.background_jobs import update_recipe_scores_background_task
 # Imports based on your project structure
 from db.rds_db import SessionLocal
 from db import models 
+import logging
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(
     prefix="/pantry",
@@ -36,6 +39,7 @@ class PantryAddRequest(BaseModel):
 @router.post("/add")
 def add_to_pantry(request: PantryAddRequest, background_task: BackgroundTasks, db: Session = Depends(get_db)):
     print("CATEGORY RECEIVED:", request.category)
+    logger.info(f"PANTRY: Received request to add item: {request.item_name}")
     # normalize incoming name
     normalized_name = request.item_name.strip().lower()
     
@@ -78,7 +82,7 @@ def add_to_pantry(request: PantryAddRequest, background_task: BackgroundTasks, d
             image_url=image,  # FIX: store ONLY filename
             shelf_life=7  # can improve later using proper shelf life table
         )
-
+        print("inserting into database")
         db.add(store_item)
         db.commit()
         db.refresh(store_item)
@@ -103,6 +107,8 @@ def add_to_pantry(request: PantryAddRequest, background_task: BackgroundTasks, d
     db.commit()
     db.refresh(new_pantry_item)
     
+    background_task.add_task(update_recipe_scores_background_task, request.user_id)
+    
     return {
         "status": "success", 
         "item": store_item.item_name, 
@@ -110,7 +116,7 @@ def add_to_pantry(request: PantryAddRequest, background_task: BackgroundTasks, d
     }
 
 @router.get("/user/{user_id}")
-def get_user_pantry(user_id: int, db: Session = Depends(get_db)):
+def get_user_pantry(user_id: int, background_task:BackgroundTasks, db: Session = Depends(get_db)):
 
     BASE = "https://spoonacular.com/cdn/ingredients_500x500/"
 
@@ -128,11 +134,14 @@ def get_user_pantry(user_id: int, db: Session = Depends(get_db)):
             return url
         return f"{BASE}{url}"
 
+    logger.info("about to add recipe scoring to background_task thingy")
+    background_task.add_task(update_recipe_scores_background_task, user_id)
     return {
         "items": [
             {
                 "pantry_item_id": i.pantry_item_id,
                 "name": i.store_item.item_name,
+                "spoonacular_id": i.store_item.spoonacular_id,
                 "image_url": fix_image(i.store_item.image_url),
                 "expiration_date": i.expiration_date,
                 "category": i.category
@@ -179,5 +188,7 @@ def update_pantry_item(pantry_item_id: int, request: PantryUpdateRequest, backgr
 
     db.commit()
     db.refresh(item)
+
+    background_task.add_task(update_recipe_scores_background_task, item.user_id)
 
     return {"status": "updated", "id": pantry_item_id}

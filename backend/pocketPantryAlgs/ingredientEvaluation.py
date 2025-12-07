@@ -60,7 +60,7 @@ def ingredient_evaluation_function(db: Session, user_id: int) -> List[Dict[str, 
         results.append(
             {
                 "pantry_item_id": item.pantry_item_id,
-                "item_id": item.item_id,
+                "item_id": item.store_item.spoonacular_id if item.store_item else None,
                 "item_name": item.store_item.item_name if item.store_item else None,
                 "expiration_date": item.expiration_date,
                 "days_until_expiration": days_left,
