@@ -14,3 +14,6 @@ backend/db/.env
 
 .env
 *.dump
+
+ios/Pods/
+ios/build/

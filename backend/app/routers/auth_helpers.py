@@ -33,8 +33,18 @@ def decode_token(token: str) -> TokenData:
         payload = jwt.decode(token, JWT_SECRET, algorithms=[JWT_ALGORITHM])
         sub = payload.get("sub")
         email = payload.get("email")
+
         if not sub or not email:
+            # missing or malformed claims
             raise JWTError("missing claims")
+
+        # Map into your Pydantic schema
         return TokenData(user_id=int(sub), email=email)
+
     except JWTError:
-        raise HTTPExcept
+        # Make sure this is HTTPException, not the truncated `HTTPExcept`
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid or expired token",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
