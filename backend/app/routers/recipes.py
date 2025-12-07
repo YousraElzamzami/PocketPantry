@@ -100,7 +100,7 @@ async def get_personalized_recipes(user_id: int, db: Session = Depends(get_db)):
         "instructionsRequired": "true",
         "ignorePantry": "false",
         "sort": "random",
-        "number": 5,
+        "number": 20,
         "addRecipeInformation": "true",
         "addRecipeInstructions": "true",
         "addRecipeNutrition": "true",

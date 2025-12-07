@@ -1,13 +1,11 @@
 from datetime import datetime, date
 from typing import List, Dict, Any
-
 from sqlalchemy.orm import Session
 from db.rds_db import SessionLocal
 from db import models
 
 
 CONSTANT_SCORE = 10.0
-
 
 def fetch_pantry_items(db: Session, user_id: int) -> List[models.PantryItem]:
     """
@@ -59,7 +57,6 @@ def ingredient_evaluation_function(db: Session, user_id: int) -> List[Dict[str, 
             score = CONSTANT_SCORE * (1.0 / (days_left + 1))
 
             # FUTURE: quantity, opened/closed, confidence, etc.
-
         results.append(
             {
                 "pantry_item_id": item.pantry_item_id,

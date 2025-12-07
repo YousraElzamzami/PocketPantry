@@ -10,7 +10,7 @@ import {
   StyleSheet,
   Platform,
 } from 'react-native';
-import { Bell, ChefHat } from 'lucide-react-native';
+import { Bell, ChefHat, MapPin } from 'lucide-react-native';
 import { useAuth } from '../src/contexts/AuthContext';
 import { useRouter } from 'expo-router';
 
@@ -21,6 +21,7 @@ import RecipeCard from '../src/components/RecipeCard';
 import ImpactCard from '../src/components/ImpactCard';
 import BottomNav from '../src/components/BottomNav';
 import AddItemModal from '../src/components/AddItemModal';
+
 
 import { useFocusEffect } from "@react-navigation/native";
 import { API_URL } from '../src/services/api';
@@ -334,6 +335,27 @@ export default function HomeScreen() {
           onScanPress={() => router.push('/scanner')}
           onAddManuallyPress={() => setIsModalVisible(true)}
         />
+
+        <TouchableOpacity 
+          style={{
+            flexDirection: 'row', 
+            alignItems: 'center', 
+            justifyContent: 'center',
+            backgroundColor: '#E0F2FE', 
+            padding: 12, 
+            borderRadius: 12, 
+            marginTop: 10,
+            marginBottom: 20,
+            borderWidth: 1,
+            borderColor: '#BAE6FD'
+          }}
+          onPress={() => router.push('/map')}
+        >
+          <MapPin color="#0284C7" size={20} style={{marginRight: 8}} />
+          <Text style={{color: '#0284C7', fontWeight: 'bold', fontSize: 16}}>
+            Find Nearby Food Banks
+          </Text>
+        </TouchableOpacity>
 
         <ExpiringItemsList
           items={[...expiringItems]
