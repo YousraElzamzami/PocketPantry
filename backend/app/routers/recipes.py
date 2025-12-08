@@ -27,7 +27,7 @@ async def test_endpoint():
     }
 
 @router.get("/search")
-async def search_recipes(query: str, maxFat: int = None, number: int = 10):
+async def search_recipes(query: str, maxFat: int = None, number: int = 5):
     """Search for recipes from Spoonacular API based on query parameters"""
     
     # Validate API key
@@ -102,7 +102,7 @@ async def get_personalized_recipes(user_id: int,  db: Session = Depends(get_db))
         "instructionsRequired": "true",
         "ignorePantry": "false",
         "sort": "random",
-        "number": 20,
+        "number": 5,
         "addRecipeInformation": "true",
         "addRecipeInstructions": "true",
         "addRecipeNutrition": "true",
