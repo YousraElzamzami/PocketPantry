@@ -98,14 +98,13 @@ async def get_personalized_recipes(user_id: int,  db: Session = Depends(get_db))
     logger.info(f"Fetching personalized recipes for user {user_id}")
     
     # Build query parameters based on user preferences
+    # Removed expensive flags (addRecipeInformation, addRecipeInstructions, addRecipeNutrition) for now to save onAPI costs
+    # We can still fetch these later in /user/{user_id}/recipes endpoint.
     params = {
         "instructionsRequired": "true",
         "ignorePantry": "false",
         "sort": "random",
         "number": 5,
-        "addRecipeInformation": "true",
-        "addRecipeInstructions": "true",
-        "addRecipeNutrition": "true",
         "apiKey": SPOONACULAR_API_KEY
     }
     
@@ -220,16 +219,17 @@ async def get_personalized_recipes(user_id: int,  db: Session = Depends(get_db))
         raise HTTPException(status_code=500, detail=f"Internal server error: {str(e)}")
 
 @router.get("/{recipe_id}/information")
-async def get_recipe_information(recipe_id: int, includeNutrition: bool = False):
+async def get_recipe_information(recipe_id: int, includeNutrition: bool = True):
     """
     Get detailed recipe information from Spoonacular API
+    Details include nutrition, instructions, and ingredients
     """
     SPOONACULAR_API_KEY = os.getenv("SPOONACULAR_API_KEY")
     if not SPOONACULAR_API_KEY:
         logger.error("Spoonacular API key not configured")
         raise HTTPException(status_code=500, detail="API key not configured")
     
-    logger.info(f"Fetching recipe information for recipe {recipe_id}")
+    logger.info(f"Fetching recipe information for recipe {recipe_id}, Nutrition: (includeNutrition={includeNutrition})")
     
     try:
         async with httpx.AsyncClient(timeout=25.0) as client:
