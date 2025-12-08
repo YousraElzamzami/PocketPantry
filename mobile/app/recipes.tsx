@@ -24,6 +24,7 @@ interface Recipe {
   servings?: number;
   readyInMinutes?: number;
   calories?: number;
+  pantry_score?: number;
 }
 
 export default function RecipesScreen() {
@@ -47,7 +48,7 @@ export default function RecipesScreen() {
 
     try {
 
-      // Call backend to get saved recipes from database (much faster)
+      // Call backend to get saved recipes SORTED BY SCORE from database
       const response = await fetch(`${API_URL}/recipes/user/${user.user_id}/recipes`);
 
 
@@ -100,6 +101,7 @@ export default function RecipesScreen() {
           servings: recipe.servings,
           readyInMinutes: recipe.readyInMinutes,
           calories: calories,
+          pantry_score: recipe.pantry_score || 0,
           description: recipe.summary
             ? recipe.summary.replace(/<[^>]*>/g, '').substring(0, 150) + '...'
             : `A delicious recipe personalized for you based on your preferences.`,

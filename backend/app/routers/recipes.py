@@ -38,17 +38,19 @@ async def search_recipes(query: str, maxFat: int = None, number: int = 10):
     logger.info(f"Searching recipes: query={query}, maxFat={maxFat}, number={number}")
     
     try:
+        # Build params dict, excluding None values
+        params = {
+            "query": query,
+            "number": number,
+            "apiKey": SPOONACULAR_API_KEY
+        }
+        
         # Set a 25-second timeout for external API calls
         async with httpx.AsyncClient(timeout=25.0) as client:
             logger.info("Making request to Spoonacular API...")
             response = await client.get(
                 f"https://api.spoonacular.com/recipes/complexSearch",
-                params={
-                    "query": query,
-                    "maxFat": maxFat,
-                    "number": number,
-                    "apiKey": SPOONACULAR_API_KEY
-                }
+                params=params
             )
             
             logger.info(f"Spoonacular API response status: {response.status_code}")
@@ -325,6 +327,22 @@ async def get_user_recipes_bulk(user_id: int, db: Session = Depends(get_db)):
             
             recipes = response.json()
             logger.info(f"Retrieved detailed info for {len(recipes)} recipes")
+            # Now adds scores to recipes
+            # Gets scores from user_recipe_scores table
+            recipe_scores_query = db.query(models.UserRecipeScores).filter(
+                models.UserRecipeScores.user_id == user_id,
+                models.UserRecipeScores.recipe_id.in_(recipe_ids)
+            ).all()
+            # Map of recipe_id -> score
+            score_map = {score.recipe_id: score.recipe_score for score in recipe_scores_query}
+            logger.info(f"Found scores for {len(score_map)} recipes")
+            # Add scores to recipes
+            for recipe in recipes:
+                recipe_id = recipe['id']
+                recipe['pantry_score'] = score_map.get(recipe_id, 0.0)  # Mena - Assuming 0 if no score, feel free to change
+            # Sort by score (highest score first)
+            recipes.sort(key=lambda r: r.get('pantry_score', 0), reverse=True)
+            logger.info(f"Everything works, now sorted by score")
             
             return {
                 "user_id": user_id,
