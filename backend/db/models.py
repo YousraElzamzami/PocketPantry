@@ -22,6 +22,7 @@ class User(Base):
     pantry_items = relationship("PantryItem", back_populates="user")
     allergies = relationship("Allergy", back_populates="user")
     restrictions = relationship("UserRestriction", back_populates="user")
+    recipe_scores = relationship("UserRecipeScores", back_populates="user")
 
 # Temporary User Preferences Table - stores all form data
 class TempUserPreferences(Base):
@@ -50,7 +51,6 @@ class UserRestriction(Base):
 # Dietary Restriction Table 
 class DietaryRestriction(Base):
     __tablename__ = "dietary_restriction"
-
     diet_id = Column(Integer, primary_key=True, index=True)
     name = Column(String(255))
     edamam_tag = Column(String(255))
@@ -74,7 +74,6 @@ class Allergy(Base):
 # the primary key should actually be the combination of the (user_id,item_id) tuple 
 class PantryItem(Base):
     __tablename__ = "pantry_item"
-
     pantry_item_id = Column(Integer, primary_key=True, index=True)
     user_id = Column(Integer, ForeignKey("user.user_id"))
     item_id = Column(Integer, ForeignKey("store_item.item_id"))
@@ -113,7 +112,6 @@ class RecipeIngredients(Base):
 # how will we track the filters from the api if we're statically storing recipes in here 
 class Recipe(Base):
     __tablename__ = "recipe"
-
     recipe_id = Column(Integer, primary_key=True, index=True)
     name = Column(String(255))
     instructions = Column(String)
@@ -127,3 +125,13 @@ class UserRecipe(Base):
 
     user_id = Column(Integer, primary_key=True)  # No FK constraint - TODO: change this later
     recipe_ids = Column(Text, nullable=True)  # Comma-separated Spoonacular recipe IDs - Mena: I feel like this will be easier than a row for each recipe
+
+# Table that will store the score for each recipe that a user has been uniquely recommended 
+class UserRecipeScores(Base):
+    __tablename__ = "user_recipe_scores"
+    #primary key is (user_id, recipe_id)
+    user_id = Column(Integer, ForeignKey("user.user_id"), primary_key=True)
+    recipe_id = Column(Integer, primary_key=True)
+    recipe_score = Column(Float, nullable=True)
+    user = relationship("User", back_populates="recipe_scores")
+                       

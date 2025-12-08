@@ -27,7 +27,7 @@ async def test_endpoint():
     }
 
 @router.get("/search")
-async def search_recipes(query: str, maxFat: int = None, number: int = 10):
+async def search_recipes(query: str, maxFat: int = None, number: int = 5):
     """Search for recipes from Spoonacular API based on query parameters"""
     
     # Validate API key
@@ -38,17 +38,19 @@ async def search_recipes(query: str, maxFat: int = None, number: int = 10):
     logger.info(f"Searching recipes: query={query}, maxFat={maxFat}, number={number}")
     
     try:
+        # Build params dict, excluding None values
+        params = {
+            "query": query,
+            "number": number,
+            "apiKey": SPOONACULAR_API_KEY
+        }
+        
         # Set a 25-second timeout for external API calls
         async with httpx.AsyncClient(timeout=25.0) as client:
             logger.info("Making request to Spoonacular API...")
             response = await client.get(
                 f"https://api.spoonacular.com/recipes/complexSearch",
-                params={
-                    "query": query,
-                    "maxFat": maxFat,
-                    "number": number,
-                    "apiKey": SPOONACULAR_API_KEY
-                }
+                params=params
             )
             
             logger.info(f"Spoonacular API response status: {response.status_code}")
@@ -75,7 +77,7 @@ async def search_recipes(query: str, maxFat: int = None, number: int = 10):
         raise HTTPException(status_code=500, detail=f"Internal server error: {str(e)}")
 
 @router.get("/personalized/{user_id}")
-async def get_personalized_recipes(user_id: int, db: Session = Depends(get_db)):
+async def get_personalized_recipes(user_id: int,  db: Session = Depends(get_db)):
     """Get personalized recipes based on user preferences and save to user_recipe table"""
     
     # Validate API key
@@ -100,7 +102,7 @@ async def get_personalized_recipes(user_id: int, db: Session = Depends(get_db)):
         "instructionsRequired": "true",
         "ignorePantry": "false",
         "sort": "random",
-        "number": 20,
+        "number": 5,
         "addRecipeInformation": "true",
         "addRecipeInstructions": "true",
         "addRecipeNutrition": "true",
@@ -196,6 +198,9 @@ async def get_personalized_recipes(user_id: int, db: Session = Depends(get_db)):
             logger.info(f"="*50)
             logger.info(f"GET /recipes/personalized/{user_id} - COMPLETE")
             logger.info(f"="*50)
+
+            # this could be another place to call the algorithm to run as a background task,
+            # but it would need to happen after the stuff in this function has been completed
             
             return {
                 "user_id": user_id,
@@ -322,6 +327,22 @@ async def get_user_recipes_bulk(user_id: int, db: Session = Depends(get_db)):
             
             recipes = response.json()
             logger.info(f"Retrieved detailed info for {len(recipes)} recipes")
+            # Now adds scores to recipes
+            # Gets scores from user_recipe_scores table
+            recipe_scores_query = db.query(models.UserRecipeScores).filter(
+                models.UserRecipeScores.user_id == user_id,
+                models.UserRecipeScores.recipe_id.in_(recipe_ids)
+            ).all()
+            # Map of recipe_id -> score
+            score_map = {score.recipe_id: score.recipe_score for score in recipe_scores_query}
+            logger.info(f"Found scores for {len(score_map)} recipes")
+            # Add scores to recipes
+            for recipe in recipes:
+                recipe_id = recipe['id']
+                recipe['pantry_score'] = score_map.get(recipe_id, 0.0)  # Mena - Assuming 0 if no score, feel free to change
+            # Sort by score (highest score first)
+            recipes.sort(key=lambda r: r.get('pantry_score', 0), reverse=True)
+            logger.info(f"Everything works, now sorted by score")
             
             return {
                 "user_id": user_id,
@@ -338,3 +359,24 @@ async def get_user_recipes_bulk(user_id: int, db: Session = Depends(get_db)):
     except Exception as e:
         logger.error(f"Unexpected error: {str(e)}")
         raise HTTPException(status_code=500, detail=f"Internal server error: {str(e)}")
+
+
+#create a get scored recipes router to connect to the frontend 
+@router.get("/storedRecipeScores/{user_id}")
+def get_user_recipe_scores(user_id:int, db: Session = Depends(get_db)):
+    results = (
+        db.query(models.UserRecipeScores)
+        .filter(models.UserRecipeScores.user_id == user_id)
+        .order_by(models.UserRecipeScores.recipe_score.desc()) # Sort high to low
+        .all()
+    )
+    return {
+        "user_id": user_id,
+        "scored_recipes": [
+            {
+                "recipe_id": row.recipe_id,
+                "score": row.recipe_score
+            }
+            for row in results
+        ]
+    }
