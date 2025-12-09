@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   View,
   Text,
@@ -13,12 +13,13 @@ import {
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { X } from 'lucide-react-native';
 import { calculateDaysLeft, formatDate } from '../utils/dateUtils';
+import { API_URL } from "../services/api"; // AUTOFILL
 
 interface EditItemModalProps {
   visible: boolean;
   onClose: () => void;
   item: any;
-  onSave: (updated: { expiration: string; category: string }) => void;
+  onSave: (updated: { name: string; expiration: string; category: string }) => void;
   onDelete: () => void;
 }
 
@@ -29,6 +30,52 @@ export default function EditItemModal({ visible, onClose, item, onSave, onDelete
   const [showDatePicker, setShowDatePicker] = useState(false);
 
   const categories = ['Dairy', 'Produce', 'Meat', 'Grains', 'Snacks', 'Beverages', 'Other'];
+
+  const [suggestions, setSuggestions] = useState([]);
+  const [showSuggestions, setShowSuggestions] = useState(false);
+  const autofillTimeoutRef = useRef(null);
+
+  const runAutofill = async (text: string) => {
+    if (!text || text.length < 2) {
+      setSuggestions([]);
+      setShowSuggestions(false);
+      return;
+    }
+
+    try {
+      const res = await fetch(`${API_URL}/pantry/validate/${encodeURIComponent(text)}`);
+
+      if (!res.ok) {
+        setSuggestions([{ name: "No match found", disabled: true }]);
+        setShowSuggestions(true);
+        return;
+      }
+
+      const data = await res.json();
+
+      if (data.results && data.results.length > 0) {
+        setSuggestions(
+          data.results.map((r: any) => ({
+            name: r.name,
+            disabled: false,
+          }))
+        );
+        setShowSuggestions(true);
+      }
+    } catch (err) {
+      console.log("Autofill failed:", err);
+    }
+  };
+
+  const handleNameChange = (text: string) => {
+    setItemName(text);
+
+    if (autofillTimeoutRef.current) {
+      clearTimeout(autofillTimeoutRef.current);
+    }
+
+    autofillTimeoutRef.current = setTimeout(() => runAutofill(text), 300);
+  };
 
   useEffect(() => {
     if (item) {
@@ -45,6 +92,7 @@ export default function EditItemModal({ visible, onClose, item, onSave, onDelete
     }
 
     onSave({
+      name: itemName.trim(),
       expiration: expirationDate.toISOString(),
       category: category
     });
@@ -65,6 +113,7 @@ export default function EditItemModal({ visible, onClose, item, onSave, onDelete
     <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
       <View style={styles.modalOverlay}>
         <View style={styles.modalContent}>
+
           <View style={styles.modalHeader}>
             <Text style={styles.modalTitle}>Edit Item</Text>
             <TouchableOpacity onPress={onClose}>
@@ -72,15 +121,65 @@ export default function EditItemModal({ visible, onClose, item, onSave, onDelete
             </TouchableOpacity>
           </View>
 
+          { }
           <Text style={styles.inputLabel}>Item Name</Text>
-          <TextInput
-            style={styles.textInput}
-            value={itemName}
-            onChangeText={setItemName}
-            placeholderTextColor="#9CA3AF"
-          />
+
+          <View style={{ position: "relative", zIndex: 5000 }}>
+            <TextInput
+              style={styles.textInput}
+              value={itemName}
+              onChangeText={handleNameChange}
+              placeholderTextColor="#9CA3AF"
+            />
+
+            {showSuggestions && suggestions.length > 0 && (
+              <View
+                style={{
+                  position: "absolute",
+                  top: 60,
+                  left: 0,
+                  right: 0,
+                  backgroundColor: "#fff",
+                  borderWidth: 1,
+                  borderColor: "#E5E7EB",
+                  borderRadius: 12,
+                  maxHeight: 150,
+                  overflow: "hidden",
+                  zIndex: 6000,
+                }}
+              >
+                {suggestions.map((s: any, idx: number) => (
+                  <TouchableOpacity
+                    key={idx}
+                    disabled={!!s.disabled}
+                    onPress={() => {
+                      setItemName(s.name);
+                      setShowSuggestions(false);
+                    }}
+                    style={{
+                      paddingVertical: 12,
+                      paddingHorizontal: 16,
+                      borderBottomWidth: 1,
+                      borderBottomColor: "#F3F4F6",
+                    }}
+                  >
+                    <Text
+                      style={{
+                        fontSize: 16,
+                        color: s.disabled ? "#9CA3AF" : "#374151",
+                      }}
+                    >
+                      {s.name}
+                    </Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+            )}
+          </View>
+          { }
 
           <Text style={styles.inputLabel}>Category *</Text>
+
           <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 10 }}>
             <View style={styles.categoryContainer}>
               {categories.map((cat) => (

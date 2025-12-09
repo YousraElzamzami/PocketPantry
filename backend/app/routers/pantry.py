@@ -173,6 +173,7 @@ def delete_pantry_item(pantry_item_id: int, db: Session = Depends(get_db)):
     return {"status": "deleted", "id": pantry_item_id}
 
 class PantryUpdateRequest(BaseModel):
+    item_name: str | None = None
     expiration_date: str | None = None
     category: str | None = None
 
@@ -186,7 +187,53 @@ def update_pantry_item(pantry_item_id: int, request: PantryUpdateRequest, backgr
 
     if not item:
         raise HTTPException(status_code=404, detail="Pantry item not found")
+    # for autofill
+    if request.item_name:
+        new_name = request.item_name.strip().lower()
 
+        # try to find a storeitem with this name
+        store_item = (
+            db.query(models.StoreItem)
+            .filter(func.lower(models.StoreItem.item_name) == new_name)
+            .first()
+        )
+
+        # if not found, try spoonacular
+        if not store_item:
+            spoon = requests.get(
+                "https://api.spoonacular.com/food/ingredients/search",
+                params={"query": new_name, "number": 1, "apiKey": SPOON_API_KEY},
+            ).json()
+
+            if not spoon.get("results"):
+                raise HTTPException(status_code=400, detail="ingredient not found")
+
+            result = spoon["results"][0]
+            spoon_id = result["id"]
+            real_name = result["name"]
+            image = result.get("image", "")
+
+            # check if a storeitem already uses this spoonacular id
+            store_item = (
+                db.query(models.StoreItem)
+                .filter(models.StoreItem.spoonacular_id == spoon_id)
+                .first()
+            )
+
+            # if still nothing, create a storeitem entry
+            if not store_item:
+                store_item = models.StoreItem(
+                    item_name=real_name,
+                    spoonacular_id=spoon_id,
+                    image_url=image,
+                    shelf_life=7
+                )
+                db.add(store_item)
+                db.commit()
+                db.refresh(store_item)
+
+        # relink pantry item so it points to this ingredient
+        item.item_id = store_item.item_id
     # Update expiration date
     if request.expiration_date:
         item.expiration_date = dateutil.parser.parse(request.expiration_date).date()
@@ -201,3 +248,36 @@ def update_pantry_item(pantry_item_id: int, request: PantryUpdateRequest, backgr
     background_task.add_task(update_recipe_scores_background_task, item.user_id)
 
     return {"status": "updated", "id": pantry_item_id}
+@router.get("/validate/{query}")
+def validate_item(query: str):
+    normalized = query.strip().lower()
+
+    # 1. Check StoreItem first
+    store_items = (
+        SessionLocal()
+        .query(models.StoreItem)
+        .filter(models.StoreItem.item_name.ilike(f"%{normalized}%"))
+        .limit(5)
+        .all()
+    )
+
+    results = [{"name": item.item_name} for item in store_items]
+
+    if results:
+        return {"results": results}
+
+    # 2. Fallback → Spoonacular
+    url = "https://api.spoonacular.com/food/ingredients/search"
+    params = {
+        "query": normalized,
+        "number": 5,
+        "apiKey": SPOON_API_KEY
+    }
+
+    spoon_res = requests.get(url, params=params).json()
+
+    if spoon_res.get("results"):
+        spoon_results = [{"name": r["name"]} for r in spoon_res["results"]]
+        return {"results": spoon_results}
+
+    return {"results": []}
