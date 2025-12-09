@@ -117,12 +117,13 @@ export default function PantryScreen() {
         ]);
     };
 
-    const handleSaveEdit = async ({ expiration, category }) => {
+    const handleSaveEdit = async ({ name, expiration, category }) => {
         try {
             await fetch(`${API_URL}/pantry/${editingItem.id}`, {
                 method: "PUT",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({
+                    item_name: name,
                     expiration_date: expiration,
                     category: category
                 }),
