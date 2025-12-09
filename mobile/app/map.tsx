@@ -3,7 +3,8 @@ import { View, Text, StyleSheet, Alert, ActivityIndicator, TouchableOpacity } fr
 import MapView, { Marker, Callout, PROVIDER_GOOGLE } from 'react-native-maps'; 
 import * as Location from 'expo-location';
 import { useRouter } from 'expo-router';
-import { ArrowLeft } from 'lucide-react-native';
+import { ArrowLeft, Copy } from 'lucide-react-native';
+import * as Clipboard from 'expo-clipboard';
 
 import { API_URL } from '../src/services/api'; 
 
@@ -65,6 +66,11 @@ export default function MapScreen() {
     }
   };
 
+  const handleCopyAddress = async (address: string) => {
+    await Clipboard.setStringAsync(address);
+    Alert.alert("Copied! 📋", "Address saved to clipboard.");
+  };
+
   return (
     <View style={styles.container}>
       <View style={styles.header}>
@@ -82,7 +88,7 @@ export default function MapScreen() {
       ) : (
         <MapView
           style={styles.map}
-          provider={PROVIDER_GOOGLE} // <--- Forces Google Maps styling
+          provider={PROVIDER_GOOGLE} // Forces Google Maps styling
           initialRegion={{
             latitude: location.coords.latitude,
             longitude: location.coords.longitude,
@@ -101,13 +107,27 @@ export default function MapScreen() {
                     title={bank.name}
                     pinColor="red"
                 >
-                    <Callout>
+                    <Callout onPress={() => handleCopyAddress(bank.address)}>
                         <View style={styles.callout}>
                             <Text style={styles.calloutTitle}>{bank.name}</Text>
-                            <Text style={styles.calloutAddress}>{bank.address}</Text>
-                            {bank.rating && <Text>⭐ {bank.rating} / 5</Text>}
+                            
+                            <View style={{flexDirection: 'row', alignItems: 'center', marginTop: 2}}>
+                                <Text style={styles.calloutAddress}>{bank.address}</Text>
+                            </View>
+                            
+                            {/* Visual Hint to Tap */}
+                            <Text style={{fontSize: 10, color: '#059669', marginTop: 4, fontStyle: 'italic'}}>
+                                (Tap to Copy Address)
+                            </Text>
+
+                            {bank.rating && <Text style={{marginTop:2}}>⭐ {bank.rating} / 5</Text>}
+                            
                             {bank.is_open !== undefined && (
-                                <Text style={{color: bank.is_open ? 'green' : 'red', fontWeight:'bold'}}>
+                                <Text style={{
+                                    color: bank.is_open ? 'green' : 'red', 
+                                    fontWeight: 'bold',
+                                    marginTop: 4
+                                }}>
                                     {bank.is_open ? "Open Now" : "Closed"}
                                 </Text>
                             )}
