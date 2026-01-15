@@ -11,6 +11,13 @@ senior-design-teamname/
 ├── UI/                # Legacy React Native UI components (migrated into mobile/)
 └── README.md
 ```
+## Spring 2026 Final Demo Goals 
+- Minimize API calls related to the Recipe Recommendation algorithm more efficient 
+   - Decrease total calls between Prefrence form and Recipe Recommendation
+- Standardize database organization and clean up unused tables 
+- Increase number of recommended recipes per user 
+- Creating an expiration estimator function for items that a user is trying to add to their pantry
+- Clean up barcode scanner to actualy handle items not in the DB (make it meaningful)
 
 ## UI Migration to Expo (Completed) ✅
 
