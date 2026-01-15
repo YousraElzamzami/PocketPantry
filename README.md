@@ -29,6 +29,8 @@ senior-design-teamname/
 - ✅ **Empty State** - Welcome screen for new users with manual item addition (new)
 - ✅ **Date Picker** - Improved visibility and styling for expiration dates (new)
 - ✅ **Profile Management** - User settings with logout functionality (new)
+- ✅ **MVP Algorithm Integration** - MVP Algorithm displays recommended recipes based on user's pantry item expiration
+  
 
 ## API Configuration
 
