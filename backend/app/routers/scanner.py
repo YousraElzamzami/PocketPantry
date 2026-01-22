@@ -1,6 +1,7 @@
 from fastapi import APIRouter, HTTPException
 import os
 import requests
+import httpx
 from pydantic import BaseModel
 
 router = APIRouter(
@@ -12,6 +13,50 @@ SPOON_API_KEY = os.getenv("SPOONACULAR_API_KEY")
 
 class BarcodeRequest(BaseModel):
     upc: str
+    
+"""
+    Before, we had our barcode lookups be enabled by the spoonacular barcode database, which was fine but seemed to be very basic or limited
+    so the change I'm making now is to run through open food facts first then use spoonacular if open food facts somehow fails
+"""
+
+#Open Food Facts lookup
+async def search_open_food_facts(upc: str):
+    
+    url = f"https://world.openfoodfacts.org/api/v0/product/{upc}.json"
+    
+    # API requires a User-Agent so they know who is using their API
+    headers = {
+        "User-Agent": "PocketPantry/1.0 (daffawarsa@gmail.com)"
+    }
+
+    try:
+        async with httpx.AsyncClient() as client:
+            response = await client.get(url, headers=headers, timeout=5.0)
+            data = response.json()
+            
+            if data.get("status") == 1:
+                product = data.get("product", {})
+                
+                # Extract best available name
+                name = product.get("product_name") or product.get("generic_name") or "Unknown Product"
+                
+                # We try to grab the first readable tag
+                category = "Pantry"
+                if product.get("categories_tags"):
+                    raw_cat = product["categories_tags"][0]
+                    category = raw_cat.replace("en:", "").replace("-", " ").capitalize()
+
+                return {
+                    "status": "success",
+                    "source": "OpenFoodFacts",
+                    "name": name,
+                    "image": product.get("image_url", ""),
+                    "category": category
+                }
+    except Exception as e:
+        print(f"OFF Lookup Failed: {e}")
+    
+    return None
 
 @router.post("/lookup")
 def lookup_product(request: BarcodeRequest):
