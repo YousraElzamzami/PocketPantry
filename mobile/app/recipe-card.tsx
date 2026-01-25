@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import CookRecipeButton from './cookRecipeButton';
 import {
   View,
   Text,
@@ -75,6 +76,14 @@ export default function RecipeCardScreen() {
     if (!recipe?.nutrition?.nutrients) return '-';
     const nutrient = recipe.nutrition.nutrients.find(n => n.name === name);
     return nutrient ? `${Math.round(nutrient.amount)}${nutrient.unit}` : '-';
+  };
+
+  const handleCookAction = async () => {
+    try {
+      console.log("Removing ingredients from pantry...");
+    } catch (error) {
+      console.error(error);
+    }
   };
 
   if (loading) {
@@ -199,6 +208,12 @@ export default function RecipeCardScreen() {
 
         <View style={styles.bottomPadding} />
       </ScrollView>
+      {recipe && (
+      <CookRecipeButton 
+        recipeTitle={recipe.title} 
+        onConfirm={handleCookAction} 
+      />
+     )}
     </View>
   );
 }
