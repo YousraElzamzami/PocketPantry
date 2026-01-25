@@ -80,7 +80,7 @@ def evaluate_ingredients_for_user(user_id: int) -> List[Dict[str, Any]]:
     try:
         scores = ingredient_evaluation_function(db, user_id)
         #print so i can just see it live 
-        print(scores)
+        #print(scores)
         return scores
     finally:
         db.close()
