@@ -227,15 +227,39 @@ async def get_personalized_recipes(user_id: int,  db: Session = Depends(get_db))
         raise HTTPException(status_code=502, detail=f"Failed to connect to recipe API: {str(e)}")
     except Exception as e:
         logger.error(f"Unexpected error: {str(e)}")
-        db.rollback()
         raise HTTPException(status_code=500, detail=f"Internal server error: {str(e)}")
 
-@router.get("/{recipe_id}/information")
-async def get_recipe_information(recipe_id: int, includeNutrition: bool = True):
-    """
-    Get detailed recipe information from Spoonacular API
-    Details include nutrition, instructions, and ingredients
-    """
+@router.get("/{recipe_id}")
+async def get_recipe_information(
+    recipe_id: int,
+    includeNutrition: bool = True,
+    db: Session = Depends(get_db)
+):
+    """Get detailed information about a specific recipe - checks database first, then API"""
+    
+    # First, try to get from database
+    db_recipe = db.query(models.Recipe).filter(
+        models.Recipe.recipe_id == recipe_id
+    ).first()
+    
+    if db_recipe:
+        logger.info(f"Recipe {recipe_id} found in database, returning cached version")
+        # Convert database model to dict format matching Spoonacular API
+        return {
+            "id": db_recipe.recipe_id,
+            "title": db_recipe.title,
+            "image": db_recipe.image,
+            "servings": db_recipe.servings,
+            "readyInMinutes": db_recipe.ready_in_minutes,
+            "summary": db_recipe.summary,
+            "instructions": db_recipe.instructions,
+            "analyzedInstructions": db_recipe.analyzed_instructions,
+            "extendedIngredients": db_recipe.extended_ingredients,
+            "nutrition": db_recipe.nutrition
+        }
+    
+    # If not in database, fetch from API
+    logger.info(f"Recipe {recipe_id} not in database, fetching from Spoonacular API")
     SPOONACULAR_API_KEY = os.getenv("SPOONACULAR_API_KEY")
     if not SPOONACULAR_API_KEY:
         logger.error("Spoonacular API key not configured")
@@ -262,6 +286,13 @@ async def get_recipe_information(recipe_id: int, includeNutrition: bool = True):
             
             data = response.json()
             logger.info(f"Successfully fetched recipe {recipe_id}")
+            
+            # Save to database for future use
+            try:
+                save_recipe_to_db(data, db)
+            except Exception as e:
+                logger.error(f"Failed to save recipe {recipe_id} to database: {e}")
+            
             return data
             
     except httpx.TimeoutException:
@@ -270,6 +301,47 @@ async def get_recipe_information(recipe_id: int, includeNutrition: bool = True):
     except Exception as e:
         logger.error(f"Unexpected error: {e}")
         raise HTTPException(status_code=500, detail=str(e))
+
+def save_recipe_to_db(recipe_data: dict, db: Session):
+    """Helper function to save or update recipe details in the database"""
+    recipe_id = recipe_data.get('id')
+    
+    # Check if recipe already exists
+    existing_recipe = db.query(models.Recipe).filter(
+        models.Recipe.recipe_id == recipe_id
+    ).first()
+    
+    if existing_recipe:
+        # Update existing recipe
+        existing_recipe.title = recipe_data.get('title')
+        existing_recipe.image = recipe_data.get('image')
+        existing_recipe.servings = recipe_data.get('servings')
+        existing_recipe.ready_in_minutes = recipe_data.get('readyInMinutes')
+        existing_recipe.summary = recipe_data.get('summary')
+        existing_recipe.instructions = recipe_data.get('instructions')
+        existing_recipe.analyzed_instructions = recipe_data.get('analyzedInstructions')
+        existing_recipe.extended_ingredients = recipe_data.get('extendedIngredients')
+        existing_recipe.nutrition = recipe_data.get('nutrition')
+        logger.info(f"Updated recipe {recipe_id} in database")
+    else:
+        # Create new recipe
+        new_recipe = models.Recipe(
+            recipe_id=recipe_id,
+            title=recipe_data.get('title'),
+            image=recipe_data.get('image'),
+            servings=recipe_data.get('servings'),
+            ready_in_minutes=recipe_data.get('readyInMinutes'),
+            summary=recipe_data.get('summary'),
+            instructions=recipe_data.get('instructions'),
+            analyzed_instructions=recipe_data.get('analyzedInstructions'),
+            extended_ingredients=recipe_data.get('extendedIngredients'),
+            nutrition=recipe_data.get('nutrition')
+        )
+        db.add(new_recipe)
+        logger.info(f"Saved new recipe {recipe_id} to database")
+    
+    db.commit()
+
 
 @router.get("/user/{user_id}/recipes")
 async def get_user_recipes_bulk(user_id: int, db: Session = Depends(get_db)):
@@ -426,6 +498,13 @@ async def get_user_recipes_bulk(user_id: int, db: Session = Depends(get_db)):
             else:
                 recipes = response.json()
                 logger.info(f"Retrieved detailed info for {len(recipes)} recipes")
+            
+            # Save each recipe to the database
+            for recipe in recipes:
+                try:
+                    save_recipe_to_db(recipe, db)
+                except Exception as e:
+                    logger.error(f"Failed to save recipe {recipe.get('id')} to database: {e}")
             
             # Now adds scores to recipes
             # Gets scores from user_recipe_scores table

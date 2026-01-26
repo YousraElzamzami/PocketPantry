@@ -1,5 +1,6 @@
 from pydantic import BaseModel, EmailStr, Field
 from typing import Optional
+from datetime import date
 
 class UserBase(BaseModel):
     username: str = Field(..., max_length=100)
@@ -38,3 +39,42 @@ class UserPreferences(BaseModel):
 class UserPreferencesResponse(BaseModel):
     message: str
     preferences: UserPreferences
+
+# User Update schema
+class UserUpdate(BaseModel):
+    username: Optional[str] = None
+    email: Optional[EmailStr] = None
+    password: Optional[str] = None
+
+# Favorite Recipe schemas
+class FavoriteRecipeCreate(BaseModel):
+    recipe_id: int
+
+class FavoriteRecipeOut(BaseModel):
+    user_id: int
+    recipe_id: int
+    date_added: date
+    
+    class Config:
+        from_attributes = True
+
+# Grocery List Item schemas
+class GroceryListItemCreate(BaseModel):
+    item_name: str
+    quantity: Optional[str] = None
+
+class GroceryListItemUpdate(BaseModel):
+    item_name: Optional[str] = None
+    quantity: Optional[str] = None
+    is_checked: Optional[int] = None
+
+class GroceryListItemOut(BaseModel):
+    item_id: int
+    user_id: int
+    item_name: str
+    quantity: Optional[str] = None
+    is_checked: int
+    date_added: date
+    
+    class Config:
+        from_attributes = True
