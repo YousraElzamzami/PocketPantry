@@ -12,10 +12,11 @@ import {
 import { useRouter } from 'expo-router';
 import { useAuth } from '../src/contexts/AuthContext';
 import { ChevronLeft } from 'lucide-react-native';
+import { API_URL } from '../src/services/api';
 
 export default function UserInfoScreen() {
     const router = useRouter();
-    const { user } = useAuth();
+    const { user, token, setUser } = useAuth();
     const [username, setUsername] = useState(user?.username || '');
     const [email, setEmail] = useState(user?.email || '');
     const [currentPassword, setCurrentPassword] = useState('');
@@ -41,12 +42,75 @@ export default function UserInfoScreen() {
         }
 
         setLoading(true);
-        // TODO: Implement API call to update user info
-        setTimeout(() => {
+        
+        try {
+            console.log('Token from context:', token ? 'Token exists' : 'Token is null');
+            
+            if (!token) {
+                Alert.alert('Error', 'Not authenticated. Please log in again.');
+                setLoading(false);
+                return;
+            }
+
+            // Build the update payload (only include fields that changed)
+            const updatePayload: any = {};
+            if (username !== user?.username) {
+                updatePayload.username = username;
+            }
+            if (email !== user?.email) {
+                updatePayload.email = email;
+            }
+            if (newPassword) {
+                updatePayload.password = newPassword;
+            }
+
+            // Only make API call if something changed
+            if (Object.keys(updatePayload).length === 0) {
+                Alert.alert('Info', 'No changes to save');
+                setLoading(false);
+                return;
+            }
+
+            console.log('Sending update to:', `${API_URL}/users/me`);
+            console.log('Update payload:', updatePayload);
+            
+            const response = await fetch(`${API_URL}/users/me`, {
+                method: 'PUT',
+                headers: {
+                    'Authorization': `Bearer ${token}`,
+                    'Content-Type': 'application/json',
+                },
+                body: JSON.stringify(updatePayload),
+            });
+
+            console.log('Response status:', response.status);
+            const data = await response.json();
+            console.log('Response data:', data);
+
+            if (response.ok) {
+                // Update the user in context with the new data from the response
+                await setUser({
+                    user_id: data.user_id,
+                    username: data.username,
+                    email: data.email,
+                }, token);
+                
+                Alert.alert('Success', 'User information updated!');
+                // Clear password fields
+                setCurrentPassword('');
+                setNewPassword('');
+                setConfirmPassword('');
+                router.back();
+            } else {
+                console.error('Update failed:', data);
+                Alert.alert('Error', data.detail || 'Failed to update user information');
+            }
+        } catch (error) {
+            console.error('Update error:', error);
+            Alert.alert('Error', 'Failed to update user information. Please try again.');
+        } finally {
             setLoading(false);
-            Alert.alert('Success', 'User information updated!');
-            router.back();
-        }, 1000);
+        }
     };
 
     return (

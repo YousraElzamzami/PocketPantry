@@ -1,7 +1,7 @@
 from fastapi import FastAPI, APIRouter, Depends, HTTPException, status
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from sqlalchemy.orm import Session
-from app.schemas import UserCreate, UserOut, UserPreferences, UserPreferencesResponse
+from app.schemas import UserCreate, UserOut, UserPreferences, UserPreferencesResponse, UserUpdate
 from app.dependencies import get_db
 from app.routers.auth_helpers import get_password_hash, decode_token
 from db import models
@@ -63,6 +63,57 @@ def get_current_user(
 
     user.has_preferences = has_prefs
 
+    return user
+
+
+@router.put("/me", response_model=UserOut)
+def update_user_info(
+    payload: UserUpdate,
+    credentials: HTTPAuthorizationCredentials = Depends(bearer),
+    db: Session = Depends(get_db),
+):
+    """Update current user's information (username, email, password)"""
+    token = credentials.credentials
+    token_data = decode_token(token)
+    user_id = token_data.user_id
+    
+    # Get the current user
+    user = db.query(models.User).filter(models.User.user_id == user_id).first()
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+    
+    # Update username if provided
+    if payload.username is not None:
+        user.username = payload.username
+    
+    # Update email if provided (check uniqueness)
+    if payload.email is not None:
+        email_lower = payload.email.lower()
+        # Check if email is already taken by another user
+        existing_user = db.query(models.User).filter(
+            models.User.email == email_lower,
+            models.User.user_id != user_id
+        ).first()
+        if existing_user:
+            raise HTTPException(status_code=400, detail="Email already in use")
+        user.email = email_lower
+    
+    # Update password if provided
+    if payload.password is not None:
+        user.password_hash = get_password_hash(payload.password)
+    
+    db.commit()
+    db.refresh(user)
+    
+    # Check preferences for response
+    has_prefs = (
+        db.query(models.TempUserPreferences)
+        .filter(models.TempUserPreferences.user_id == user_id)
+        .first()
+        is not None
+    )
+    user.has_preferences = has_prefs
+    
     return user
 
 
