@@ -12,6 +12,8 @@ import {
 } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useAuth } from '../contexts/AuthContext';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { ChevronLeft } from 'lucide-react-native';
 import { API_URL } from '../services/api';
 
 export default function PrefForm() {
@@ -19,7 +21,10 @@ export default function PrefForm() {
   const { userId } = useLocalSearchParams();
   const router = useRouter();
   const { user } = useAuth();
-  
+
+  // Use user ID from auth context if not provided in params
+  const actualUserId = userId || user?.user_id;
+
   // Dietary restrictions options
   const dietOptions = [
     'Gluten Free',
@@ -53,48 +58,48 @@ export default function PrefForm() {
     'None',
   ];
 
-  // Cuisine options
-  // const cuisineOptions = [
-  //   'African',
-  //   'Asian',
-  //   'American',
-  //   'British',
-  //   'Cajun',
-  //   'Caribbean',
-  //   'Chinese',
-  //   'Eastern European',
-  //   'European',
-  //   'French',
-  //   'German',
-  //   'Greek',
-  //   'Indian',
-  //   'Irish',
-  //   'Italian',
-  //   'Japanese',
-  //   'Jewish',
-  //   'Korean',
-  //   'Latin American',
-  //   'Mediterranean',
-  //   'Mexican',
-  //   'Middle Eastern',
-  //   'Nordic',
-  //   'Southern',
-  //   'Spanish',
-  //   'Thai',
-  //   'Vietnamese',
-  //   'None',
-  // ];
+  //Cuisine options
+  const cuisineOptions = [
+    'African',
+    'Asian',
+    'American',
+    'British',
+    'Cajun',
+    'Caribbean',
+    'Chinese',
+    'Eastern European',
+    'European',
+    'French',
+    'German',
+    'Greek',
+    'Indian',
+    'Irish',
+    'Italian',
+    'Japanese',
+    'Jewish',
+    'Korean',
+    'Latin American',
+    'Mediterranean',
+    'Mexican',
+    'Middle Eastern',
+    'Nordic',
+    'Southern',
+    'Spanish',
+    'Thai',
+    'Vietnamese',
+    'None',
+  ];
 
   // Form state
   const [selectedDiets, setSelectedDiets] = useState([]);
   const [selectedAllergies, setSelectedAllergies] = useState([]);
-  //const [selectedCuisines, setSelectedCuisines] = useState([]);
+  const [selectedCuisines, setSelectedCuisines] = useState([]);
   const [favoriteIngredients, setFavoriteIngredients] = useState([]);
   const [dislikedIngredients, setDislikedIngredients] = useState([]);
   const [currentFavorite, setCurrentFavorite] = useState('');
   const [currentDisliked, setCurrentDisliked] = useState('');
-  //const [currentCuisine, setCurrentCuisine] = useState('');
-  //const [showCuisineDropdown, setShowCuisineDropdown] = useState(false);
+  const [currentCuisine, setCurrentCuisine] = useState('');
+  const [showCuisineDropdown, setShowCuisineDropdown] = useState(false);
   const [nutritionalLimits, setNutritionalLimits] = useState({
     minCalories: '',
     minFat: '',
@@ -103,7 +108,46 @@ export default function PrefForm() {
   });
 
   const [loading, setLoading] = useState(false);
-  //const [cuisineModalVisible, setCuisineModalVisible] = useState(false);
+  const [initialLoading, setInitialLoading] = useState(true);
+  const [cuisineModalVisible, setCuisineModalVisible] = useState(false);
+
+  // Fetch existing preferences
+  React.useEffect(() => {
+    const loadPreferences = async () => {
+      if (!actualUserId) return;
+
+      try {
+        const token = await AsyncStorage.getItem('userToken');
+        const response = await fetch(`${API_URL}/users/preferences/${actualUserId}`, {
+          headers: {
+            'Authorization': `Bearer ${token}`,
+          },
+        });
+
+        if (response.ok) {
+          const prefs = await response.json();
+          if (prefs) {
+            setSelectedDiets(prefs.dietary_restrictions || []);
+            setSelectedAllergies(prefs.allergies || []);
+            setFavoriteIngredients(prefs.favorite_ingredients || []);
+            setDislikedIngredients(prefs.disliked_ingredients || []);
+            setNutritionalLimits({
+              minCalories: prefs.min_calories?.toString() || '',
+              minFat: prefs.min_fat?.toString() || '',
+              minCarbs: prefs.min_carbs?.toString() || '',
+              minProtein: prefs.min_protein?.toString() || '',
+            });
+          }
+        }
+      } catch (error) {
+        console.log('No existing preferences found');
+      } finally {
+        setInitialLoading(false);
+      }
+    };
+
+    loadPreferences();
+  }, [actualUserId]);
 
   // Toggle diet selection
   const toggleDiet = (diet) => {
@@ -137,31 +181,31 @@ export default function PrefForm() {
     }
   };
 
-  // Handle cuisine input change
-  // const handleCuisineChange = (text) => {
-  //   setCurrentCuisine(text);
-  //   setShowCuisineDropdown(text.length > 0);
-  // };
+  //Handle cuisine input change
+  const handleCuisineChange = (text) => {
+    setCurrentCuisine(text);
+    setShowCuisineDropdown(text.length > 0);
+  };
 
-  // // Add cuisine from dropdown
-  // const addCuisine = (cuisine) => {
-  //   if (!selectedCuisines.includes(cuisine)) {
-  //     setSelectedCuisines([...selectedCuisines, cuisine]);
-  //   }
-  //   setCurrentCuisine('');
-  //   setShowCuisineDropdown(false);
-  // };
+  // Add cuisine from dropdown
+  const addCuisine = (cuisine) => {
+    if (!selectedCuisines.includes(cuisine)) {
+      setSelectedCuisines([...selectedCuisines, cuisine]);
+    }
+    setCurrentCuisine('');
+    setShowCuisineDropdown(false);
+  };
 
-  // // Remove cuisine
-  // const removeCuisine = (cuisine) => {
-  //   setSelectedCuisines(selectedCuisines.filter(c => c !== cuisine));
-  // };
+  // Remove cuisine
+  const removeCuisine = (cuisine) => {
+    setSelectedCuisines(selectedCuisines.filter(c => c !== cuisine));
+  };
 
-  // // Filter cuisines based on input
-  // const filteredCuisines = cuisineOptions.filter(cuisine =>
-  //   cuisine.toLowerCase().includes(currentCuisine.toLowerCase()) &&
-  //   !selectedCuisines.includes(cuisine)
-  // );
+  // Filter cuisines based on input
+  const filteredCuisines = cuisineOptions.filter(cuisine =>
+    cuisine.toLowerCase().includes(currentCuisine.toLowerCase()) &&
+    !selectedCuisines.includes(cuisine)
+  );
 
   // Add favorite ingredient
   const addFavorite = () => {
@@ -199,13 +243,15 @@ export default function PrefForm() {
 
   // Handle form submission
   const handleSubmit = async () => {
-    if (!userId) {
+    if (!actualUserId) {
       Alert.alert('Error', 'User ID not found. Please try logging in again.');
       return;
     }
     setLoading(true);
 
     try {
+      const token = await AsyncStorage.getItem('userToken');
+
       const response = await fetch(`${API_URL}/users/preferences`, {
         method: 'POST',
         headers: {
@@ -213,7 +259,7 @@ export default function PrefForm() {
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({
-          user_id: parseInt(userId),
+          user_id: parseInt(actualUserId),
           dietary_restrictions: selectedDiets,
           allergies: selectedAllergies,
           //favorite_cuisine: selectedCuisines,
@@ -227,32 +273,26 @@ export default function PrefForm() {
       });
 
       if (!response.ok) {
-        throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+        const errorData = await response.json();
+        throw new Error(errorData.detail || `HTTP ${response.status}: ${response.statusText}`);
       }
 
       const data = await response.json();
-      console.log('\n' + '='.repeat(50));
-      console.log('PREFERENCES SAVED SUCCESSFULLY');
-      console.log('='.repeat(50));
-      console.log('Response from backend:', JSON.stringify(data, null, 2));
-      console.log('='.repeat(50) + '\n');
-      
-      // Now generate personalized recipes based on saved preferences
-      console.log('🔄 Generating personalized recipes...');
-      console.log(`👤 User ID: ${userId}`);
-      console.log(`🔗 API URL: ${API_URL}/recipes/personalized/${userId}`);
-      console.log(`🕐 Time: ${new Date().toISOString()}`);
-      
+      Alert.alert('Success', 'Preferences updated successfully!');
+
+      // Navigate back to profile instead of home
+      router.back();
+
       try {
         console.log('📡 Calling personalized recipes API...');
-        const recipesResponse = await fetch(`${API_URL}/recipes/personalized/${userId}`, {
+        const recipesResponse = await fetch(`${API_URL}/recipes/personalized/${actualUserId}`, {
           method: 'GET',
           headers: {
             'Accept': 'application/json',
             'Content-Type': 'application/json',
           },
         });
-        
+
         if (recipesResponse.ok) {
           const recipesData = await recipesResponse.json();
           console.log('✅ Personalized recipes generated:', recipesData);
@@ -263,11 +303,11 @@ export default function PrefForm() {
       } catch (recipeError) {
         console.error('❌ Error generating recipes:', recipeError);
       }
-      
+
       // Navigate to recipes page - user is already in auth context
       console.log('🚀 Navigating to recipes page...');
       router.push('/home');
-      
+
     } catch (error) {
       console.error('Error saving preferences:', error);
       Alert.alert(
@@ -287,236 +327,281 @@ export default function PrefForm() {
 
   return (
     <ScrollView style={styles.container}>
-      <View style={styles.formContainer}>
-        <Text style={styles.title}> {user?.username ? `${user.username}'s Preferences` : "Your Preferences"}</Text>
-        <Text style={styles.subtitle}>Tell us about your dietary preferences</Text>
-
-        {/* Dietary Restrictions */}
-        <View style={styles.inputGroup}>
-          <Text style={styles.label}>Dietary Restrictions</Text>
-          <View style={styles.checkboxContainer}>
-            {dietOptions.map((diet) => (
-              <TouchableOpacity
-                key={diet}
-                style={styles.checkboxItem}
-                onPress={() => toggleDiet(diet)}
-              >
-                <View style={[
-                  styles.checkbox,
-                  selectedDiets.includes(diet) && styles.checkboxChecked
-                ]}>
-                  {selectedDiets.includes(diet) && (
-                    <Text style={styles.checkmark}>✓</Text>
-                  )}
-                </View>
-                <Text style={styles.checkboxLabel}>{diet}</Text>
-              </TouchableOpacity>
-            ))}
-          </View>
-        </View>
-
-        {/* Allergies */}
-        <View style={styles.inputGroup}>
-          <Text style={styles.label}>Allergies</Text>
-          <View style={styles.checkboxContainer}>
-            {allergyOptions.map((allergy) => (
-              <TouchableOpacity
-                key={allergy}
-                style={styles.checkboxItem}
-                onPress={() => toggleAllergy(allergy)}
-              >
-                <View style={[
-                  styles.checkbox,
-                  selectedAllergies.includes(allergy) && styles.checkboxChecked
-                ]}>
-                  {selectedAllergies.includes(allergy) && (
-                    <Text style={styles.checkmark}>✓</Text>
-                  )}
-                </View>
-                <Text style={styles.checkboxLabel}>{allergy}</Text>
-              </TouchableOpacity>
-            ))}
-          </View>
-        </View>
-
-        {/* Favorite Cuisine - Temporarily Disabled */}
-        {/* <View style={styles.inputGroup}>
-          <Text style={styles.label}>Favorite Cuisine</Text>
-          <View style={styles.autocompleteContainer}>
-            <TextInput
-              style={styles.tagInput}
-              placeholder="Type to search cuisines..."
-              value={currentCuisine}
-              onChangeText={handleCuisineChange}
-              onFocus={() => setShowCuisineDropdown(currentCuisine.length > 0)}
-            />
-            {showCuisineDropdown && filteredCuisines.length > 0 && (
-              <View style={styles.dropdown}>
-                <ScrollView style={styles.dropdownScroll} nestedScrollEnabled={true}>
-                  {filteredCuisines.map((cuisine, index) => (
-                    <TouchableOpacity
-                      key={index}
-                      style={styles.dropdownItem}
-                      onPress={() => addCuisine(cuisine)}
-                    >
-                      <Text style={styles.dropdownItemText}>{cuisine}</Text>
-                    </TouchableOpacity>
-                  ))}
-                </ScrollView>
-              </View>
-            )}
-          </View>
-          <View style={styles.tagsContainer}>
-            {selectedCuisines.map((cuisine, index) => (
-              <View key={index} style={styles.tag}>
-                <Text style={styles.tagText}>{cuisine}</Text>
-                <TouchableOpacity onPress={() => removeCuisine(cuisine)}>
-                  <Text style={styles.tagRemove}>×</Text>
-                </TouchableOpacity>
-              </View>
-            ))}
-          </View>
-        </View> */}
-
-        {/* Favorite Ingredients */}
-        <View style={styles.inputGroup}>
-          <Text style={styles.label}>Favorite Ingredients</Text>
-          <View style={styles.tagInputContainer}>
-            <TextInput
-              style={styles.tagInput}
-              placeholder="Type an ingredient and press Add"
-              value={currentFavorite}
-              onChangeText={setCurrentFavorite}
-              onSubmitEditing={addFavorite}
-              returnKeyType="done"
-            />
-            <TouchableOpacity 
-              style={styles.addButton}
-              onPress={addFavorite}
-            >
-              <Text style={styles.addButtonText}>Add</Text>
-            </TouchableOpacity>
-          </View>
-          <View style={styles.tagsContainer}>
-            {favoriteIngredients.map((ingredient, index) => (
-              <View key={index} style={styles.tag}>
-                <Text style={styles.tagText}>{ingredient}</Text>
-                <TouchableOpacity onPress={() => removeFavorite(ingredient)}>
-                  <Text style={styles.tagRemove}>×</Text>
-                </TouchableOpacity>
-              </View>
-            ))}
-          </View>
-        </View>
-
-        {/* Disliked Ingredients */}
-        <View style={styles.inputGroup}>
-          <Text style={styles.label}>Disliked Ingredients</Text>
-          <View style={styles.tagInputContainer}>
-            <TextInput
-              style={styles.tagInput}
-              placeholder="Type an ingredient and press Add"
-              value={currentDisliked}
-              onChangeText={setCurrentDisliked}
-              onSubmitEditing={addDisliked}
-              returnKeyType="done"
-            />
-            <TouchableOpacity 
-              style={styles.addButton}
-              onPress={addDisliked}
-            >
-              <Text style={styles.addButtonText}>Add</Text>
-            </TouchableOpacity>
-          </View>
-          <View style={styles.tagsContainer}>
-            {dislikedIngredients.map((ingredient, index) => (
-              <View key={index} style={styles.tag}>
-                <Text style={styles.tagText}>{ingredient}</Text>
-                <TouchableOpacity onPress={() => removeDisliked(ingredient)}>
-                  <Text style={styles.tagRemove}>×</Text>
-                </TouchableOpacity>
-              </View>
-            ))}
-          </View>
-        </View>
-
-        {/* Nutritional Limits */}
-        <Text style={styles.sectionTitle}>Nutritional Limits (Optional)</Text>
-
-        <View style={styles.row}>
-          <View style={styles.halfInputGroup}>
-            <Text style={styles.label}>Max Calories</Text>
-            <TextInput
-              style={styles.input}
-              placeholder="e.g., 500"
-              value={nutritionalLimits.minCalories}
-              onChangeText={(text) => updateNutritionalLimit('minCalories', text)}
-              keyboardType="numeric"
-            />
-          </View>
-
-          <View style={styles.halfInputGroup}>
-            <Text style={styles.label}>Min Fat (g)</Text>
-            <TextInput
-              style={styles.input}
-              placeholder="e.g., 25"
-              value={nutritionalLimits.minFat}
-              onChangeText={(text) => updateNutritionalLimit('minFat', text)}
-              keyboardType="numeric"
-            />
-          </View>
-        </View>
-
-        <View style={styles.row}>
-          <View style={styles.halfInputGroup}>
-            <Text style={styles.label}>Min Carbs (g)</Text>
-            <TextInput
-              style={styles.input}
-              placeholder="e.g., 50"
-              value={nutritionalLimits.minCarbs}
-              onChangeText={(text) => updateNutritionalLimit('minCarbs', text)}
-              keyboardType="numeric"
-            />
-          </View>
-
-          <View style={styles.halfInputGroup}>
-            <Text style={styles.label}>Min Protein (g)</Text>
-            <TextInput
-              style={styles.input}
-              placeholder="e.g., 30"
-              value={nutritionalLimits.minProtein}
-              onChangeText={(text) => updateNutritionalLimit('minProtein', text)}
-              keyboardType="numeric"
-            />
-          </View>
-        </View>
-
-        {/* Submit Button */}
-        <TouchableOpacity
-          style={[
-            styles.button,
-            (!isFormValid() || loading) && styles.buttonDisabled,
-          ]}
-          onPress={handleSubmit}
-          disabled={!isFormValid() || loading}
-        >
-          {loading ? (
-            <ActivityIndicator color="#fff" />
-          ) : (
-            <Text style={styles.buttonText}>Save Preferences</Text>
-          )}
+      {/* Header */}
+      <View style={styles.header}>
+        <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
+          <ChevronLeft color="#111827" size={24} />
         </TouchableOpacity>
-
-        {/* Info Text */}
-        <Text style={styles.infoText}>
-          Pocket Pantry
-        </Text>
+        <Text style={styles.headerTitle}>Dietary Preferences</Text>
+        <View style={{ width: 24 }} />
       </View>
+
+      {initialLoading ? (
+        <View style={styles.loadingContainer}>
+          <ActivityIndicator size="large" color="#0a7ea4" />
+          <Text style={styles.loadingText}>Loading preferences...</Text>
+        </View>
+      ) : (
+        <View style={styles.formContainer}>
+          <Text style={styles.subtitle}>Tell us about your dietary preferences</Text>
+
+          {/* Dietary Restrictions */}
+          <View style={styles.inputGroup}>
+            <Text style={styles.label}>Dietary Restrictions</Text>
+            <View style={styles.checkboxContainer}>
+              {dietOptions.map((diet) => (
+                <TouchableOpacity
+                  key={diet}
+                  style={styles.checkboxItem}
+                  onPress={() => toggleDiet(diet)}
+                >
+                  <View style={[
+                    styles.checkbox,
+                    selectedDiets.includes(diet) && styles.checkboxChecked
+                  ]}>
+                    {selectedDiets.includes(diet) && (
+                      <Text style={styles.checkmark}>✓</Text>
+                    )}
+                  </View>
+                  <Text style={styles.checkboxLabel}>{diet}</Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+          </View>
+
+          {/* Allergies */}
+          <View style={styles.inputGroup}>
+            <Text style={styles.label}>Allergies</Text>
+            <View style={styles.checkboxContainer}>
+              {allergyOptions.map((allergy) => (
+                <TouchableOpacity
+                  key={allergy}
+                  style={styles.checkboxItem}
+                  onPress={() => toggleAllergy(allergy)}
+                >
+                  <View style={[
+                    styles.checkbox,
+                    selectedAllergies.includes(allergy) && styles.checkboxChecked
+                  ]}>
+                    {selectedAllergies.includes(allergy) && (
+                      <Text style={styles.checkmark}>✓</Text>
+                    )}
+                  </View>
+                  <Text style={styles.checkboxLabel}>{allergy}</Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+          </View>
+
+          {/* Favorite Cuisine - Temporarily Disabled */}
+          <View style={styles.inputGroup}>
+            <Text style={styles.label}>Favorite Cuisine</Text>
+            <View style={styles.autocompleteContainer}>
+              <TextInput
+                style={styles.tagInput}
+                placeholder="Type to search cuisines..."
+                value={currentCuisine}
+                onChangeText={handleCuisineChange}
+                onFocus={() => setShowCuisineDropdown(currentCuisine.length > 0)}
+              />
+              {showCuisineDropdown && filteredCuisines.length > 0 && (
+                <View style={styles.dropdown}>
+                  <ScrollView style={styles.dropdownScroll} nestedScrollEnabled={true}>
+                    {filteredCuisines.map((cuisine, index) => (
+                      <TouchableOpacity
+                        key={index}
+                        style={styles.dropdownItem}
+                        onPress={() => addCuisine(cuisine)}
+                      >
+                        <Text style={styles.dropdownItemText}>{cuisine}</Text>
+                      </TouchableOpacity>
+                    ))}
+                  </ScrollView>
+                </View>
+              )}
+            </View>
+            <View style={styles.tagsContainer}>
+              {selectedCuisines.map((cuisine, index) => (
+                <View key={index} style={styles.tag}>
+                  <Text style={styles.tagText}>{cuisine}</Text>
+                  <TouchableOpacity onPress={() => removeCuisine(cuisine)}>
+                    <Text style={styles.tagRemove}>×</Text>
+                  </TouchableOpacity>
+                </View>
+              ))}
+            </View>
+          </View>
+
+          {/* Favorite Ingredients */}
+          <View style={styles.inputGroup}>
+            <Text style={styles.label}>Favorite Ingredients</Text>
+            <View style={styles.tagInputContainer}>
+              <TextInput
+                style={styles.tagInput}
+                placeholder="Type an ingredient and press Add"
+                value={currentFavorite}
+                onChangeText={setCurrentFavorite}
+                onSubmitEditing={addFavorite}
+                returnKeyType="done"
+              />
+              <TouchableOpacity
+                style={styles.addButton}
+                onPress={addFavorite}
+              >
+                <Text style={styles.addButtonText}>Add</Text>
+              </TouchableOpacity>
+            </View>
+            <View style={styles.tagsContainer}>
+              {favoriteIngredients.map((ingredient, index) => (
+                <View key={index} style={styles.tag}>
+                  <Text style={styles.tagText}>{ingredient}</Text>
+                  <TouchableOpacity onPress={() => removeFavorite(ingredient)}>
+                    <Text style={styles.tagRemove}>×</Text>
+                  </TouchableOpacity>
+                </View>
+              ))}
+            </View>
+          </View>
+
+          {/* Disliked Ingredients */}
+          <View style={styles.inputGroup}>
+            <Text style={styles.label}>Disliked Ingredients</Text>
+            <View style={styles.tagInputContainer}>
+              <TextInput
+                style={styles.tagInput}
+                placeholder="Type an ingredient and press Add"
+                value={currentDisliked}
+                onChangeText={setCurrentDisliked}
+                onSubmitEditing={addDisliked}
+                returnKeyType="done"
+              />
+              <TouchableOpacity
+                style={styles.addButton}
+                onPress={addDisliked}
+              >
+                <Text style={styles.addButtonText}>Add</Text>
+              </TouchableOpacity>
+            </View>
+            <View style={styles.tagsContainer}>
+              {dislikedIngredients.map((ingredient, index) => (
+                <View key={index} style={styles.tag}>
+                  <Text style={styles.tagText}>{ingredient}</Text>
+                  <TouchableOpacity onPress={() => removeDisliked(ingredient)}>
+                    <Text style={styles.tagRemove}>×</Text>
+                  </TouchableOpacity>
+                </View>
+              ))}
+            </View>
+          </View>
+
+          {/* Nutritional Limits */}
+          <Text style={styles.sectionTitle}>Nutritional Limits (Optional)</Text>
+
+          <View style={styles.row}>
+            <View style={styles.halfInputGroup}>
+              <Text style={styles.label}>Max Calories</Text>
+              <TextInput
+                style={styles.input}
+                placeholder="e.g., 500"
+                value={nutritionalLimits.minCalories}
+                onChangeText={(text) => updateNutritionalLimit('minCalories', text)}
+                keyboardType="numeric"
+              />
+            </View>
+
+            <View style={styles.halfInputGroup}>
+              <Text style={styles.label}>Min Fat (g)</Text>
+              <TextInput
+                style={styles.input}
+                placeholder="e.g., 25"
+                value={nutritionalLimits.minFat}
+                onChangeText={(text) => updateNutritionalLimit('minFat', text)}
+                keyboardType="numeric"
+              />
+            </View>
+          </View>
+
+          <View style={styles.row}>
+            <View style={styles.halfInputGroup}>
+              <Text style={styles.label}>Min Carbs (g)</Text>
+              <TextInput
+                style={styles.input}
+                placeholder="e.g., 50"
+                value={nutritionalLimits.minCarbs}
+                onChangeText={(text) => updateNutritionalLimit('minCarbs', text)}
+                keyboardType="numeric"
+              />
+            </View>
+
+            <View style={styles.halfInputGroup}>
+              <Text style={styles.label}>Min Protein (g)</Text>
+              <TextInput
+                style={styles.input}
+                placeholder="e.g., 30"
+                value={nutritionalLimits.minProtein}
+                onChangeText={(text) => updateNutritionalLimit('minProtein', text)}
+                keyboardType="numeric"
+              />
+            </View>
+          </View>
+
+          {/* Submit Button */}
+          <TouchableOpacity
+            style={[
+              styles.button,
+              (!isFormValid() || loading) && styles.buttonDisabled,
+            ]}
+            onPress={handleSubmit}
+            disabled={!isFormValid() || loading}
+          >
+            {loading ? (
+              <ActivityIndicator color="#fff" />
+            ) : (
+              <Text style={styles.buttonText}>Save Preferences</Text>
+            )}
+          </TouchableOpacity>
+
+          {/* Info Text */}
+          <Text style={styles.infoText}>
+            Pocket Pantry
+          </Text>
+        </View>
+      )}
     </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 20,
+    paddingVertical: 16,
+    backgroundColor: '#FFFFFF',
+    borderBottomWidth: 1,
+    borderBottomColor: '#E5E7EB',
+    marginBottom: 0,
+  },
+  backButton: {
+    padding: 4,
+  },
+  headerTitle: {
+    fontSize: 18,
+    fontWeight: '600',
+    color: '#111827',
+  },
+  loadingContainer: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingTop: 100,
+  },
+  loadingText: {
+    marginTop: 12,
+    fontSize: 16,
+    color: '#666',
+  },
   container: {
     flex: 1,
     backgroundColor: '#f5f5f5',
