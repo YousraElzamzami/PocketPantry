@@ -89,27 +89,73 @@ def save_user_preferences(preferences: UserPreferences, db: Session = Depends(ge
     ingredients_str = ",".join(preferences.favorite_ingredients) if preferences.favorite_ingredients else None
     disliked_str = ",".join(preferences.disliked_ingredients) if preferences.disliked_ingredients else None
     
-    # Save to temp table
-    temp_prefs = models.TempUserPreferences(
-        user_id=preferences.user_id,
-        diet_type=diets_str,
-        allergy_type=allergies_str,
-        favorite_ingredients=ingredients_str,
-        disliked_ingredients=disliked_str,
-        max_calories=preferences.min_calories,
-        min_fat=preferences.min_fat,
-        min_carbs=preferences.min_carbs,
-        min_protein=preferences.min_protein
-    )
+    # Check if preferences already exist
+    existing_prefs = db.query(models.TempUserPreferences).filter(
+        models.TempUserPreferences.user_id == preferences.user_id
+    ).first()
     
-    db.add(temp_prefs)
+    if existing_prefs:
+        # UPDATE existing preferences
+        existing_prefs.diet_type = diets_str
+        existing_prefs.allergy_type = allergies_str
+        existing_prefs.favorite_ingredients = ingredients_str
+        existing_prefs.disliked_ingredients = disliked_str
+        existing_prefs.max_calories = preferences.min_calories
+        existing_prefs.min_fat = preferences.min_fat
+        existing_prefs.min_carbs = preferences.min_carbs
+        existing_prefs.min_protein = preferences.min_protein
+        temp_prefs = existing_prefs
+        #Cleared old recipe scores for user
+        # Clear old recommended recipes and scores
+        db.query(models.UserRecipe).filter(
+            models.UserRecipe.user_id == preferences.user_id).delete()
+        db.query(models.UserRecipeScores).filter(
+            models.UserRecipeScores.user_id == preferences.user_id).delete()
+        print(f"🗑️  updated prefrences & deleted old alg for {preferences.user_id}")
+    else:
+        # INSERT new preferences
+        temp_prefs = models.TempUserPreferences(
+            user_id=preferences.user_id,
+            diet_type=diets_str,
+            allergy_type=allergies_str,
+            favorite_ingredients=ingredients_str,
+            disliked_ingredients=disliked_str,
+            max_calories=preferences.min_calories,
+            min_fat=preferences.min_fat,
+            min_carbs=preferences.min_carbs,
+            min_protein=preferences.min_protein
+        )
+        db.add(temp_prefs)
+    
     db.commit()
     db.refresh(temp_prefs)
-    
-    print(f"✓ Preferences saved to temp table for user: {temp_prefs.user_id}")
-    print("="*50 + "\n")
 
     return {
         "message": f"Preferences saved successfully to temp table (User ID: {temp_prefs.user_id})",
         "preferences": preferences
+    }
+
+@router.get("/preferences/{user_id}")
+def get_user_preferences(
+    user_id: int,
+    credentials: HTTPAuthorizationCredentials = Depends(bearer),
+    db: Session = Depends(get_db)   
+    ):
+    """Get user preferences"""
+    prefs = db.query(models.TempUserPreferences).filter(
+        models.TempUserPreferences.user_id == user_id
+    ).first()
+    
+    if not prefs:
+        return None
+    
+    return {
+        "dietary_restrictions": prefs.diet_type.split(',') if prefs.diet_type else [],
+        "allergies": prefs.allergy_type.split(',') if prefs.allergy_type else [],
+        "favorite_ingredients": prefs.favorite_ingredients.split(',') if prefs.favorite_ingredients else [],
+        "disliked_ingredients": prefs.disliked_ingredients.split(',') if prefs.disliked_ingredients else [],
+        "min_calories": prefs.max_calories,
+        "min_fat": prefs.min_fat,
+        "min_carbs": prefs.min_carbs,
+        "min_protein": prefs.min_protein,
     }

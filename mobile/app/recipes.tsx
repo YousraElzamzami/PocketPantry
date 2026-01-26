@@ -11,6 +11,7 @@ import {
   TextInput,
   SafeAreaView,
 } from 'react-native';
+import { Heart } from 'lucide-react-native';
 import { useRouter } from 'expo-router';
 import { useAuth } from '../src/contexts/AuthContext';
 import BottomNav from '../src/components/BottomNav';
@@ -34,6 +35,22 @@ export default function RecipesScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const router = useRouter();
+
+  const [favorites, setFavorites] = useState<Set<number>>(new Set());
+
+  const handleFavorite = (recipeId: number) => {
+    setFavorites(prev => {
+      const newFavorites = new Set(prev);
+      if (newFavorites.has(recipeId)) {
+        newFavorites.delete(recipeId);
+      } else {
+        newFavorites.add(recipeId);
+      }
+      return newFavorites;
+    });
+    // TODO: Save to backend
+    console.log('Favorited recipe:', recipeId);
+  };
 
   const loadRecipes = async () => {
     if (!user) {
@@ -110,7 +127,7 @@ export default function RecipesScreen() {
       });
       // sort recipes based on score 
       //recipesWithInfo.sort((a: any, b: any) => b.score - a.score);
-      
+
       setRecipes(recipesWithInfo);
     } catch (err: any) {
       setError(err.message || 'Failed to load recipes');
@@ -182,46 +199,60 @@ export default function RecipesScreen() {
           </View>
         ) : (
           recipes.map((recipe) => (
-            <TouchableOpacity
-              key={recipe.id}
-              style={styles.recipeCard}
-              onPress={() => router.push(`/recipe-card?recipeId=${recipe.id}`)}
-            >
-              {/* Recipe Image */}
-              {recipe.image && (
-                <Image
-                  source={{ uri: recipe.image }}
-                  style={styles.recipeImage}
-                  resizeMode="cover"
-                />
-              )}
+            <View key={recipe.id} style={styles.recipeCardWrapper}>
+              <TouchableOpacity
+                key={recipe.id}
+                style={styles.recipeCard}
+                onPress={() => router.push(`/recipe-card?recipeId=${recipe.id}`)}
+              >
+                {/* Recipe Image */}
+                {recipe.image && (
+                  <Image
+                    source={{ uri: recipe.image }}
+                    style={styles.recipeImage}
+                    resizeMode="cover"
+                  />
+                )}
 
-              {/* Recipe Info */}
-              <View style={styles.recipeInfo}>
-                <Text style={styles.recipeTitle} numberOfLines={2}>
-                  {recipe.title}
-                </Text>
+                {/* Recipe Info */}
+                <View style={styles.recipeInfo}>
+                  <Text style={styles.recipeTitle} numberOfLines={2}>
+                    {recipe.title}
+                  </Text>
 
-                {/* Recipe Stats */}
-                <View style={styles.recipeStats}>
-                  <View style={styles.statItem}>
-                    <Text style={styles.statLabel}>Servings</Text>
-                    <Text style={styles.statValue}>{recipe.servings || '-'}</Text>
-                  </View>
-                  <View style={styles.statItem}>
-                    <Text style={styles.statLabel}>Time</Text>
-                    <Text style={styles.statValue}>{recipe.readyInMinutes || '-'} min</Text>
-                  </View>
-                  <View style={styles.statItem}>
-                    <Text style={styles.statLabel}>Calories</Text>
-                    <Text style={styles.statValue}>{recipe.calories || '-'}</Text>
+                  {/* Recipe Stats */}
+                  <View style={styles.recipeStats}>
+                    <View style={styles.statItem}>
+                      <Text style={styles.statLabel}>Servings</Text>
+                      <Text style={styles.statValue}>{recipe.servings || '-'}</Text>
+                    </View>
+                    <View style={styles.statItem}>
+                      <Text style={styles.statLabel}>Time</Text>
+                      <Text style={styles.statValue}>{recipe.readyInMinutes || '-'} min</Text>
+                    </View>
+                    <View style={styles.statItem}>
+                      <Text style={styles.statLabel}>Calories</Text>
+                      <Text style={styles.statValue}>{recipe.calories || '-'}</Text>
+                    </View>
                   </View>
                 </View>
-              </View>
 
-              {/* Arrow Icon */}
-              <Text style={styles.arrowIcon}>›</Text>
-            </TouchableOpacity>
+                {/* Arrow Icon */}
+                <Text style={styles.arrowIcon}>›</Text>
+              </TouchableOpacity>
+              
+              {/* Heart Button */}
+              <TouchableOpacity
+                style={styles.heartButton}
+                onPress={() => handleFavorite(recipe.id)}
+              >
+                <Heart
+                  color="#059669"
+                  size={24}
+                  fill={favorites.has(recipe.id) ? "#059669" : "transparent"}
+                />
+              </TouchableOpacity>
+            </View>
           ))
         )}
 
@@ -230,7 +261,7 @@ export default function RecipesScreen() {
       </ScrollView>
 
       <BottomNav />
-    </SafeAreaView>
+    </SafeAreaView >
   );
 }
 
@@ -312,8 +343,6 @@ const styles = StyleSheet.create({
   },
   recipeCard: {
     backgroundColor: '#fff',
-    marginHorizontal: 15,
-    marginTop: 15,
     borderRadius: 12,
     overflow: 'hidden',
     shadowColor: '#000',
@@ -388,5 +417,25 @@ const styles = StyleSheet.create({
   },
   bottomPadding: {
     height: 20,
+  },
+  recipeCardWrapper: {
+    position: 'relative',
+    marginHorizontal: 15,
+    marginTop: 15,
+    overflow: 'visible',
+  },
+  heartButton: {
+    position: 'absolute',
+    top: 3,
+    left: 3,
+    backgroundColor: 'white',
+    borderRadius: 20,
+    padding: 8,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 4,
+    elevation: 3,
+    zIndex: 10,
   },
 });

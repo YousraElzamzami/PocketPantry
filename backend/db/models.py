@@ -6,7 +6,7 @@ models.py : Defines ORM models (tables) for PocketPantry using SQLAlchemy.
 """
 from sqlalchemy import Column, Integer, String, Date, Float, ForeignKey, Text
 from sqlalchemy.orm import relationship
-
+from sqlalchemy.dialects.postgresql import JSONB
 from .rds_db import Base
 
 
@@ -20,9 +20,8 @@ class User(Base):
     password_hash = Column(String(255), nullable=False) 
 
     pantry_items = relationship("PantryItem", back_populates="user")
-    allergies = relationship("Allergy", back_populates="user")
-    restrictions = relationship("UserRestriction", back_populates="user")
     recipe_scores = relationship("UserRecipeScores", back_populates="user")
+    
 
 # Temporary User Preferences Table - stores all form data
 class TempUserPreferences(Base):
@@ -38,16 +37,6 @@ class TempUserPreferences(Base):
     min_carbs = Column(Integer, nullable=True)
     min_protein = Column(Integer, nullable=True)
 
-# User Restriction Table 
-class UserRestriction(Base):
-    __tablename__ = "user_restriction"
-
-    user_id = Column(Integer, ForeignKey("user.user_id"), primary_key=True)
-    diet_id = Column(Integer, ForeignKey("dietary_restriction.diet_id"), primary_key=True)
-
-    user = relationship("User", back_populates="restrictions")
-    diet = relationship("DietaryRestriction", back_populates="user_restrictions")
-
 # Dietary Restriction Table 
 class DietaryRestriction(Base):
     __tablename__ = "dietary_restriction"
@@ -55,20 +44,6 @@ class DietaryRestriction(Base):
     name = Column(String(255))
     edamam_tag = Column(String(255))
     filter_type = Column(String(100))
-
-    user_restrictions = relationship("UserRestriction", back_populates="diet")
-
-# Allergy Table 
-# consider how this will work if the user has a treenut allergy, a peanut allergy, 
-# a fish allergy, a shellfish allergy, milk allergy, because there are multiple items that
-# would be associated with each allergy 
-class Allergy(Base):
-    __tablename__ = "allergy"
-
-    user_id = Column(Integer, ForeignKey("user.user_id"), primary_key=True)
-    item_id = Column(Integer, ForeignKey("store_item.item_id"), primary_key=True)
-
-    user = relationship("User", back_populates="allergies")
 
 # Pantry Item Table 
 # the primary key should actually be the combination of the (user_id,item_id) tuple 
@@ -113,10 +88,16 @@ class RecipeIngredients(Base):
 class Recipe(Base):
     __tablename__ = "recipe"
     recipe_id = Column(Integer, primary_key=True, index=True)
-    name = Column(String(255))
-    instructions = Column(String)
-    prep_time = Column(String)
-
+    title = Column(String(255), nullable=False)  # renamed from 'name'
+    image = Column(String(500))
+    servings = Column(Integer)
+    ready_in_minutes = Column(Integer)
+    summary = Column(Text)
+    instructions = Column(Text)
+    analyzed_instructions = Column(JSONB)
+    extended_ingredients = Column(JSONB)
+    nutrition = Column(JSONB)
+    
     ingredients = relationship("RecipeIngredients", back_populates="recipe")
 
 # User Recipe Table - stores recommended recipes for each user
