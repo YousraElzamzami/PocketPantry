@@ -47,12 +47,12 @@ export default function LoginScreen() {
           const userData = await userResponse.json();
           console.log('User data:', userData);
 
-          // Save user to context
+          // Save user and token to context
           await setUser({
             user_id: userData.user_id,
             username: userData.username,
             email: userData.email,
-          });
+          }, data.access_token);
 
           Alert.alert('Login successful!', `Welcome back, ${userData.username}!`);
           // Check if user has saved preferences

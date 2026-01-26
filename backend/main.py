@@ -3,7 +3,7 @@ from fastapi.middleware.cors import CORSMiddleware
 import os
 from dotenv import load_dotenv
 from db.rds_db import engine, Base, SessionLocal
-from app.routers import users, auth, recipes, pantry, ingredientEvalDemo, notifications, scanner, foodbanks
+from app.routers import users, auth, recipes, pantry, ingredientEvalDemo, notifications, scanner, foodbanks, favorites, grocery_list
 from sqlalchemy import text
 from db import models  
 import logging
@@ -46,6 +46,8 @@ app.include_router(scanner.router)
 app.include_router(foodbanks.router)
 #Pantry Recommendation System 
 app.include_router(pantry_expiration_router)
+app.include_router(favorites.router)
+app.include_router(grocery_list.router)
 
 @app.get("/")
 def read_root():
