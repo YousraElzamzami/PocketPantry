@@ -10,6 +10,7 @@ import {
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useAuth } from '../src/contexts/AuthContext';
+const router = useRouter();
 import {
   User,
   Bell,
@@ -20,6 +21,15 @@ import {
   ChevronRight,
   Mail,
   Calendar,
+  ListCheck,
+  HeartIcon,
+  ListIcon,
+  ListChecks,
+  User2Icon,
+  UserCog,
+  BadgeIcon,
+  CookingPot,
+  ShoppingBag,
 } from 'lucide-react-native';
 import BottomNav from '../src/components/BottomNav';
 
@@ -46,31 +56,31 @@ export default function ProfileScreen() {
   };
 
   const settingsOptions = [
-    {
-      icon: Bell,
-      title: 'Notifications',
-      subtitle: 'Manage your notification preferences',
-      onPress: () => Alert.alert('Coming Soon', 'Notification settings will be available soon'),
-    },
-    {
-      icon: Lock,
-      title: 'Privacy & Security',
-      subtitle: 'Manage your account security',
-      onPress: () => Alert.alert('Coming Soon', 'Privacy settings will be available soon'),
-    },
-    {
-      icon: HelpCircle,
-      title: 'Help & Support',
-      subtitle: 'Get help or contact support',
-      onPress: () => Alert.alert('Coming Soon', 'Help center will be available soon'),
-    },
-    {
-      icon: FileText,
-      title: 'Terms & Privacy Policy',
-      subtitle: 'Read our terms and privacy policy',
-      onPress: () => Alert.alert('Coming Soon', 'Legal documents will be available soon'),
-    },
-  ];
+  {
+    icon: UserCog,
+    title: 'User Information',
+    subtitle: 'Manage your personal information',
+    onPress: () => router.push('/user-info'),
+  },
+  {
+    icon: ListIcon,
+    title: 'Dietary Preferences',
+    subtitle: 'Update your preferences',
+    onPress: () => router.push('/preferences'),
+  },
+  {
+    icon: CookingPot,
+    title: 'Recipe Favorites',
+    subtitle: 'View recipes you have saved',
+    onPress: () => router.push('/favorites'),
+  },
+  {
+    icon: ShoppingBag,
+    title: 'Grocery List',
+    subtitle: 'View your list',
+    onPress: () => router.push('/grocery-list'),
+  },
+];
 
   return (
     <SafeAreaView style={styles.container}>

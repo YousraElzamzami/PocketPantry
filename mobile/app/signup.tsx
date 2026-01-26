@@ -32,13 +32,11 @@ export default function SignupScreen() {
         const data = await response.json();
         console.log("Signup success:", data);
         
-        // Save user to context
+        // Save user to context (no token yet - user needs to login after signup)
         await setUser({
           user_id: data.user_id,
           username: data.username,
           email: data.email,
-          has_preferences: data.has_preferences ?? false,
-          token: null,
         });
         
         Alert.alert("Success", `Welcome, ${data.username}! Let's set up your preferences.`);
