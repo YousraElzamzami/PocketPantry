@@ -21,7 +21,6 @@ class User(Base):
 
     pantry_items = relationship("PantryItem", back_populates="user")
     allergies = relationship("Allergy", back_populates="user")
-    restrictions = relationship("UserRestriction", back_populates="user")
     recipe_scores = relationship("UserRecipeScores", back_populates="user")
 
 # Temporary User Preferences Table - stores all form data
@@ -38,15 +37,6 @@ class TempUserPreferences(Base):
     min_carbs = Column(Integer, nullable=True)
     min_protein = Column(Integer, nullable=True)
 
-# User Restriction Table 
-class UserRestriction(Base):
-    __tablename__ = "user_restriction"
-
-    user_id = Column(Integer, ForeignKey("user.user_id"), primary_key=True)
-    diet_id = Column(Integer, ForeignKey("dietary_restriction.diet_id"), primary_key=True)
-
-    user = relationship("User", back_populates="restrictions")
-    diet = relationship("DietaryRestriction", back_populates="user_restrictions")
 
 # Dietary Restriction Table 
 class DietaryRestriction(Base):
@@ -56,7 +46,6 @@ class DietaryRestriction(Base):
     edamam_tag = Column(String(255))
     filter_type = Column(String(100))
 
-    user_restrictions = relationship("UserRestriction", back_populates="diet")
 
 # Allergy Table 
 # consider how this will work if the user has a treenut allergy, a peanut allergy, 
