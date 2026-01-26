@@ -8,6 +8,8 @@ from sqlalchemy import text
 from db import models  
 import logging
 import sys
+from app.routers.pantry_expiration import router as pantry_expiration_router
+
 
 logging.basicConfig(
     level=logging.INFO,
@@ -42,6 +44,8 @@ app.include_router(ingredientEvalDemo.router)
 app.include_router(notifications.router)
 app.include_router(scanner.router)
 app.include_router(foodbanks.router)
+#Pantry Recommendation System 
+app.include_router(pantry_expiration_router)
 
 @app.get("/")
 def read_root():
