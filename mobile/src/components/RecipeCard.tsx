@@ -1,25 +1,47 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
-import { Clock } from 'lucide-react-native';
+import { Clock, Heart } from 'lucide-react-native';
 
 interface Recipe {
   id: number;
   name: string;
   matchRate: number;
   time: string;
+  isFavorite?: boolean;
 }
 
 interface RecipeCardProps {
   recipe: Recipe;
+  onFavorite?: (recipeId: number, isFavorite: boolean) => void;
 }
 
-export default function RecipeCard({ recipe }: RecipeCardProps) {
+export default function RecipeCard({ recipe, onFavorite }: RecipeCardProps) {
+  const [isFavorite, setIsFavorite] = useState(recipe.isFavorite || false);
+
+  const handleFavoritePress = () => {
+    const newFavoriteState = !isFavorite;
+    setIsFavorite(newFavoriteState);
+    onFavorite?.(recipe.id, newFavoriteState);
+  };
+
   return (
     <View style={styles.recipeCard}>
       <View style={styles.recipeHeader}>
         <Text style={styles.recipeName}>{recipe.name}</Text>
-        <View style={styles.matchBadge}>
-          <Text style={styles.matchText}>{recipe.matchRate}% Match</Text>
+        <View style={styles.headerRight}>
+          <TouchableOpacity 
+            onPress={handleFavoritePress}
+            style={styles.heartButton}
+          >
+            <Heart 
+              color="#FFFFFF" 
+              size={24} 
+              fill={isFavorite ? "#FFFFFF" : "transparent"}
+            />
+          </TouchableOpacity>
+          <View style={styles.matchBadge}>
+            <Text style={styles.matchText}>{recipe.matchRate}% Match</Text>
+          </View>
         </View>
       </View>
       <View style={styles.recipeFooter}>
@@ -58,6 +80,15 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     color: '#FFFFFF',
     flex: 1,
+    marginRight: 8,
+  },
+  headerRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  heartButton: {
+    padding: 4,
   },
   matchBadge: {
     backgroundColor: 'rgba(255, 255, 255, 0.2)',

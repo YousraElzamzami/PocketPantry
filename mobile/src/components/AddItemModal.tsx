@@ -9,11 +9,12 @@ import {
   Alert,
   StyleSheet,
   Platform,
+  ActivityIndicator,
 } from 'react-native';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { X } from 'lucide-react-native';
 import { calculateDaysLeft, formatDate } from '../utils/dateUtils';
-import { API_URL } from "../services/api";   // AUTOFILL
+import { API_URL } from "../services/api";
 
 interface AddItemModalProps {
   visible: boolean;
@@ -21,6 +22,10 @@ interface AddItemModalProps {
   onAddItem: (item: any) => void;
   initialValues?: { name: string; category: string } | null;
 }
+
+type ExpirationResp = {
+  suggested_date?: string; // "YYYY-MM-DD"
+};
 
 export default function AddItemModal({ visible, onClose, onAddItem, initialValues }: AddItemModalProps) {
   const [itemName, setItemName] = useState('');
@@ -31,9 +36,15 @@ export default function AddItemModal({ visible, onClose, onAddItem, initialValue
   const categories = ['Dairy', 'Produce', 'Meat', 'Grains', 'Snacks', 'Beverages', 'Other'];
 
   // autofill
-  const [suggestions, setSuggestions] = useState([]);
+  const [suggestions, setSuggestions] = useState<any[]>([]);
   const [showSuggestions, setShowSuggestions] = useState(false);
-  const autofillTimeoutRef = useRef(null);
+  const autofillTimeoutRef = useRef<any>(null);
+
+  // expiration recommendation
+  const [isRecommendingExpiration, setIsRecommendingExpiration] = useState(false);
+  const recommendTimeoutRef = useRef<any>(null);
+  const userTouchedExpirationRef = useRef(false);
+  const lastRecommendKeyRef = useRef<string>(''); 
 
   const runAutofill = async (text: string) => {
     if (!text || text.length < 2) {
@@ -67,36 +78,91 @@ export default function AddItemModal({ visible, onClose, onAddItem, initialValue
     }
   };
 
+  const fetchExpirationRecommendation = async (name: string, category: string) => {
+    const trimmed = name.trim();
+    if (trimmed.length < 2) return;
+
+    // if user already picked a date manually, do not overwrite
+    if (userTouchedExpirationRef.current) return;
+
+    const key = `${trimmed.toLowerCase()}|${(category || '').toLowerCase()}`;
+    if (key === lastRecommendKeyRef.current) return; // don’t spam for same inputs
+
+    setIsRecommendingExpiration(true);
+
+    try {
+      const res = await fetch(`${API_URL}/pantry/expiration/recommend`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: trimmed, category: category || null }),
+      });
+
+      if (!res.ok) return;
+
+      const data: ExpirationResp = await res.json();
+      if (!data?.suggested_date) return;
+
+      const [yyyy, mm, dd] = data.suggested_date.split('-').map(Number);
+      if (!yyyy || !mm || !dd) return;
+
+      const suggested = new Date(yyyy, mm - 1, dd);
+
+      if (userTouchedExpirationRef.current) return;
+
+      setExpirationDate(suggested);
+      lastRecommendKeyRef.current = key;
+    } catch (e) {
+      // fail silently
+      console.log("Expiration recommend failed:", e);
+    } finally {
+      setIsRecommendingExpiration(false);
+    }
+  };
+
   const handleNameChange = (text: string) => {
     setItemName(text);
 
-    if (autofillTimeoutRef.current) {
-      clearTimeout(autofillTimeoutRef.current);
-    }
+    if (autofillTimeoutRef.current) clearTimeout(autofillTimeoutRef.current);
+    autofillTimeoutRef.current = setTimeout(() => runAutofill(text), 300);
 
-    autofillTimeoutRef.current = setTimeout(() => {
-      runAutofill(text);
-    }, 300);
+    // debounce expiration recommendation too
+    if (recommendTimeoutRef.current) clearTimeout(recommendTimeoutRef.current);
+    recommendTimeoutRef.current = setTimeout(() => {
+      fetchExpirationRecommendation(text, itemCategory);
+    }, 600);
   };
-  // ----------------------------------------------------
 
   useEffect(() => {
-    // Only run if initialValues exists AND has a name
     if (initialValues && initialValues.name) {
-      console.log("📝 Modal Filling:", initialValues); // Debug Log
-
       setItemName(initialValues.name);
 
-      // Category Logic
       const incCategory = (initialValues.category || "Other").toLowerCase();
       const match = categories.find(c => c.toLowerCase() === incCategory);
-      setItemCategory(match || "Other");
+      const finalCategory = match || "Other";
+      setItemCategory(finalCategory);
+
+      // optional: auto-recommend when modal is prefilled
+      setTimeout(() => {
+        fetchExpirationRecommendation(initialValues.name, finalCategory);
+      }, 200);
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialValues]);
 
-  const handleAddItem = () => {
-    console.log("DEBUG — itemCategory currently:", itemCategory);
+  // If category changes after name exists, re-recommend (debounced)
+  useEffect(() => {
+    if (!itemName || itemName.trim().length < 2) return;
+    if (userTouchedExpirationRef.current) return;
 
+    if (recommendTimeoutRef.current) clearTimeout(recommendTimeoutRef.current);
+    recommendTimeoutRef.current = setTimeout(() => {
+      fetchExpirationRecommendation(itemName, itemCategory);
+    }, 500);
+
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [itemCategory]);
+
+  const handleAddItem = () => {
     if (!itemName.trim()) {
       Alert.alert('Error', 'Please enter an item name');
       return;
@@ -123,6 +189,9 @@ export default function AddItemModal({ visible, onClose, onAddItem, initialValue
     setItemName('');
     setItemCategory('');
     setExpirationDate(new Date());
+    userTouchedExpirationRef.current = false;
+    lastRecommendKeyRef.current = '';
+    setIsRecommendingExpiration(false);
   };
 
   return (
@@ -141,7 +210,7 @@ export default function AddItemModal({ visible, onClose, onAddItem, initialValue
               <X color="#6B7280" size={24} />
             </TouchableOpacity>
           </View>
-          {/* item name + autofill + restructure category */} 
+
           <Text style={styles.inputLabel}>Item Name *</Text>
 
           <View style={{ position: "relative", zIndex: 5000, marginBottom: showSuggestions ? 160 : 0 }}>
@@ -169,13 +238,19 @@ export default function AddItemModal({ visible, onClose, onAddItem, initialValue
                   zIndex: 6000,
                 }}
               >
-                {suggestions.map((s: any, i) => (
+                {suggestions.map((s: any, i: number) => (
                   <TouchableOpacity
                     key={i}
                     disabled={!!s.disabled}
                     onPress={() => {
                       setItemName(s.name);
                       setShowSuggestions(false);
+
+                      // trigger recommendation immediately when user picks a suggestion
+                      if (recommendTimeoutRef.current) clearTimeout(recommendTimeoutRef.current);
+                      recommendTimeoutRef.current = setTimeout(() => {
+                        fetchExpirationRecommendation(s.name, itemCategory);
+                      }, 200);
                     }}
                     style={{
                       paddingVertical: 12,
@@ -197,8 +272,6 @@ export default function AddItemModal({ visible, onClose, onAddItem, initialValue
               </View>
             )}
           </View>
-
-          { }
 
           <Text style={styles.inputLabel}>Category *</Text>
 
@@ -224,10 +297,39 @@ export default function AddItemModal({ visible, onClose, onAddItem, initialValue
             </View>
           </ScrollView>
 
-          <Text style={styles.inputLabel}>Expiration Date *</Text>
+          {/* Label + spinner + info icon */}
+          <View style={styles.expirationLabelRow}>
+            <Text style={styles.inputLabel}>Expiration Date *</Text>
+
+            {isRecommendingExpiration && (
+              <ActivityIndicator
+                size="small"
+                color="#9CA3AF"
+                style={{ marginTop: 1 }}
+              />
+            )}
+
+            <TouchableOpacity
+              onPress={() =>
+                Alert.alert(
+                  "Expiration date recommendation",
+                  "This expiration date may be AI-generated and could be incorrect. Always check the package label and use your best judgment."
+                )
+              }
+              hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+              accessibilityRole="button"
+              accessibilityLabel="Expiration date info"
+            >
+              <Text style={styles.infoIcon}>ⓘ</Text>
+            </TouchableOpacity>
+          </View>
+
           <TouchableOpacity
             style={styles.dateButton}
-            onPress={() => setShowDatePicker(!showDatePicker)}
+            onPress={() => {
+              userTouchedExpirationRef.current = true; // user is in control now
+              setShowDatePicker(!showDatePicker);
+            }}
           >
             <Text style={styles.dateButtonText}>📅 {formatDate(expirationDate)}</Text>
             <Text style={styles.daysLeftPreview}>
@@ -246,6 +348,7 @@ export default function AddItemModal({ visible, onClose, onAddItem, initialValue
                     setShowDatePicker(false);
                   }
                   if (selectedDate) {
+                    userTouchedExpirationRef.current = true; // user is in control now
                     setExpirationDate(selectedDate);
                   }
                 }}
@@ -307,6 +410,20 @@ const styles = StyleSheet.create({
     color: '#374151',
     marginBottom: 8,
     marginTop: 16,
+  },
+  expirationLabelRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-start', // keeps icon next to label
+    gap: 6,
+    marginTop: 16,
+    marginBottom: 8,
+  },
+  infoIcon: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: '#9CA3AF',
+    marginTop: 1,
   },
   textInput: {
     backgroundColor: '#ffffff',
