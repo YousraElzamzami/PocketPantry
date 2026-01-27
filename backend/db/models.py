@@ -4,7 +4,7 @@ models.py : Defines ORM models (tables) for PocketPantry using SQLAlchemy.
 - Each class maps directly to a table in the AWS RDS PostgreSQL database.
 
 """
-from sqlalchemy import Column, Integer, String, Date, Float, ForeignKey, Text
+from sqlalchemy import Column, Integer, String, Date, Float, ForeignKey, Text, Boolean
 from sqlalchemy.orm import relationship
 from sqlalchemy.dialects.postgresql import JSONB
 from .rds_db import Base
@@ -23,6 +23,8 @@ class User(Base):
     recipe_scores = relationship("UserRecipeScores", back_populates="user")
     favorite_recipes = relationship("FavoriteRecipe", back_populates="user")
     grocery_list_items = relationship("GroceryListItem", back_populates="user")
+    pantry_impact_logs = relationship("PantryImpactLog", back_populates="user")
+
     
 
 # Temporary User Preferences Table - stores all form data
@@ -140,4 +142,20 @@ class GroceryListItem(Base):
     date_added = Column(Date, nullable=False)
     
     user = relationship("User", back_populates="grocery_list_items")
-                       
+
+# Pantry Impact Log Table
+# Logs every pantry item deletions so we can compute "impact" without changing core pantry logic.
+# We still hard-delete pantry items bc we dont want to interfer with the recipe algorithm,
+# but we record a lightweight event each time an item is removed.
+# counted_as_saved is True when the item was deleted on/before its expiration date.
+class PantryImpactLog(Base):
+    __tablename__ = "pantry_impact_log"
+
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, ForeignKey("user.user_id"), nullable=False)
+    pantry_item_id = Column(Integer, nullable=True)
+    deleted_date = Column(Date, nullable=False)
+    expiration_date = Column(Date, nullable=True)
+    counted_as_saved = Column(Boolean, nullable=False)
+
+    user = relationship("User", back_populates="pantry_impact_logs")
