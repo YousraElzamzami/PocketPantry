@@ -48,6 +48,8 @@ app.include_router(foodbanks.router)
 app.include_router(pantry_expiration_router)
 app.include_router(favorites.router)
 app.include_router(grocery_list.router)
+#Pantry Recommendation System 
+app.include_router(pantry_expiration_router)
 
 @app.get("/")
 def read_root():
