@@ -55,8 +55,8 @@ def get_current_user(
         raise HTTPException(status_code=401, detail="User not found")
     # check if the user already has preferences 
     has_prefs = (
-        db.query(models.TempUserPreferences)
-        .filter(models.TempUserPreferences.user_id == user_id)
+        db.query(models.DietaryRestriction)
+        .filter(models.DietaryRestriction.user_id == user_id)
         .first()
         is not None
     )
@@ -107,8 +107,8 @@ def update_user_info(
     
     # Check preferences for response
     has_prefs = (
-        db.query(models.TempUserPreferences)
-        .filter(models.TempUserPreferences.user_id == user_id)
+        db.query(models.DietaryRestriction)
+        .filter(models.DietaryRestriction.user_id == user_id)
         .first()
         is not None
     )
@@ -141,8 +141,8 @@ def save_user_preferences(preferences: UserPreferences, db: Session = Depends(ge
     disliked_str = ",".join(preferences.disliked_ingredients) if preferences.disliked_ingredients else None
     
     # Check if preferences already exist
-    existing_prefs = db.query(models.TempUserPreferences).filter(
-        models.TempUserPreferences.user_id == preferences.user_id
+    existing_prefs = db.query(models.DietaryRestriction).filter(
+        models.DietaryRestriction.user_id == preferences.user_id
     ).first()
     
     if existing_prefs:
@@ -165,7 +165,7 @@ def save_user_preferences(preferences: UserPreferences, db: Session = Depends(ge
         print(f"🗑️  updated prefrences & deleted old alg for {preferences.user_id}")
     else:
         # INSERT new preferences
-        temp_prefs = models.TempUserPreferences(
+        temp_prefs = models.DietaryRestriction(
             user_id=preferences.user_id,
             diet_type=diets_str,
             allergy_type=allergies_str,
@@ -193,8 +193,8 @@ def get_user_preferences(
     db: Session = Depends(get_db)   
     ):
     """Get user preferences"""
-    prefs = db.query(models.TempUserPreferences).filter(
-        models.TempUserPreferences.user_id == user_id
+    prefs = db.query(models.DietaryRestriction).filter(
+        models.DietaryRestriction.user_id == user_id
     ).first()
     
     if not prefs:

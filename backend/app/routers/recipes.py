@@ -86,14 +86,14 @@ async def get_personalized_recipes(user_id: int,  db: Session = Depends(get_db))
         raise HTTPException(status_code=500, detail="API key not configured")
     
     # Fetch user preferences
-    user_prefs = db.query(models.TempUserPreferences).filter(
-        models.TempUserPreferences.user_id == user_id
+    user_prefs = db.query(models.DietaryRestriction).filter(
+        models.DietaryRestriction.user_id == user_id
     ).first()
     
     if not user_prefs:
         logger.warning(f"No preferences found for user {user_id}")
         # Return default recipes if no preferences
-        user_prefs = models.TempUserPreferences(user_id=user_id)
+        user_prefs = models.DietaryRestriction(user_id=user_id)
     
     logger.info(f"Fetching personalized recipes for user {user_id}")
     

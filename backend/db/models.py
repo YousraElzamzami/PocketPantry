@@ -4,7 +4,7 @@ models.py : Defines ORM models (tables) for PocketPantry using SQLAlchemy.
 - Each class maps directly to a table in the AWS RDS PostgreSQL database.
 
 """
-from sqlalchemy import Column, Integer, String, Date, Float, ForeignKey, Text
+from sqlalchemy import Column, Integer, String, Date, Float, ForeignKey, Text, Boolean
 from sqlalchemy.orm import relationship
 from sqlalchemy.dialects.postgresql import JSONB
 from .rds_db import Base
@@ -25,11 +25,11 @@ class User(Base):
     grocery_list_items = relationship("GroceryListItem", back_populates="user")
     
 
-# Temporary User Preferences Table - stores all form data
-class TempUserPreferences(Base):
-    __tablename__ = "temp_user_preferences"
+
+class DietaryRestriction(Base):
+    __tablename__ = "dietary_restriction"
     
-    user_id = Column(Integer, primary_key=True, nullable=False)
+    user_id = Column(Integer, ForeignKey("user.user_id"), nullable=False)
     diet_type = Column(Text, nullable=True)  # Comma-separated
     allergy_type = Column(Text, nullable=True)  # Comma-separated
     favorite_ingredients = Column(Text, nullable=True)  # Comma-separated
@@ -38,14 +38,6 @@ class TempUserPreferences(Base):
     min_fat = Column(Integer, nullable=True)
     min_carbs = Column(Integer, nullable=True)
     min_protein = Column(Integer, nullable=True)
-
-# Dietary Restriction Table 
-class DietaryRestriction(Base):
-    __tablename__ = "dietary_restriction"
-    diet_id = Column(Integer, primary_key=True, index=True)
-    name = Column(String(255))
-    edamam_tag = Column(String(255))
-    filter_type = Column(String(100))
 
 # Pantry Item Table 
 # the primary key should actually be the combination of the (user_id,item_id) tuple 
@@ -137,7 +129,7 @@ class GroceryListItem(Base):
     user_id = Column(Integer, ForeignKey("user.user_id"), nullable=False)
     item_name = Column(String(255), nullable=False)
     quantity = Column(String(100), nullable=True)  # e.g., "2 lbs", "1 cup"
-    is_checked = Column(Integer, default=0)  # 0 = unchecked, 1 = checked
+    is_checked = Column(Boolean, default=False)  
     date_added = Column(Date, nullable=False)
     
     user = relationship("User", back_populates="grocery_list_items")
