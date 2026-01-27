@@ -380,7 +380,7 @@ export default function HomeScreen() {
           ))}
         </View>
 
-        <ImpactCard />
+       {user?.user_id != null && <ImpactCard userId={user.user_id} />}
       </ScrollView>
 
       <BottomNav />

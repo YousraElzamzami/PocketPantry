@@ -13,6 +13,7 @@ from db import models
 import logging
 from app.routers.auth_helpers import decode_token
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
+from calendar import monthrange
 
 logger = logging.getLogger(__name__)
 
@@ -170,6 +171,23 @@ def delete_pantry_item(pantry_item_id: int, db: Session = Depends(get_db)):
 
     if not item:
         raise HTTPException(status_code=404, detail="Pantry item not found")
+    
+
+    # imapct log (always log the deletion)
+    deleted_date = date.today()
+    exp = item.expiration_date
+
+    counted_as_saved = bool(exp and deleted_date <= exp)
+
+    db.add(
+        models.PantryImpactLog(
+            user_id=item.user_id,
+            pantry_item_id=item.pantry_item_id,
+            deleted_date=deleted_date,
+            expiration_date=exp,
+            counted_as_saved=counted_as_saved,
+        )
+    )
 
     db.delete(item)
     db.commit()
@@ -349,3 +367,22 @@ def cook_recipe(recipeID: int, backgroundTask: BackgroundTasks, db: Session = De
         "message": "Ingredients removed from pantry",
         "removed_items": removed_items_names
     }
+
+@router.get("/impact/monthly/{user_id}")
+def get_monthly_impact(user_id: int, db: Session = Depends(get_db)):
+    today = date.today()
+    start = date(today.year, today.month, 1)
+    end = date(today.year, today.month, monthrange(today.year, today.month)[1])
+
+    saved_count = (
+        db.query(models.PantryImpactLog)
+        .filter(
+            models.PantryImpactLog.user_id == user_id,
+            models.PantryImpactLog.counted_as_saved == True,
+            models.PantryImpactLog.deleted_date >= start,
+            models.PantryImpactLog.deleted_date <= end,
+        )
+        .count()
+    )
+
+    return {"items_saved": saved_count}

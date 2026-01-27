@@ -23,6 +23,8 @@ class User(Base):
     recipe_scores = relationship("UserRecipeScores", back_populates="user")
     favorite_recipes = relationship("FavoriteRecipe", back_populates="user")
     grocery_list_items = relationship("GroceryListItem", back_populates="user")
+    pantry_impact_logs = relationship("PantryImpactLog", back_populates="user")
+
     
 
 
@@ -60,7 +62,6 @@ class StoreItem(Base):
     item_id = Column(Integer, primary_key=True, index=True)
     item_name = Column(String(255))
     spoonacular_id = Column(Integer, nullable=True)
-    shelf_life = Column(Integer)
     image_url = Column(String(500))
 
     pantry_items = relationship("PantryItem", back_populates="store_item")
@@ -133,4 +134,20 @@ class GroceryListItem(Base):
     date_added = Column(Date, nullable=False)
     
     user = relationship("User", back_populates="grocery_list_items")
-                       
+
+# Pantry Impact Log Table
+# Logs every pantry item deletions so we can compute "impact" without changing core pantry logic.
+# We still hard-delete pantry items bc we dont want to interfer with the recipe algorithm,
+# but we record a lightweight event each time an item is removed.
+# counted_as_saved is True when the item was deleted on/before its expiration date.
+class PantryImpactLog(Base):
+    __tablename__ = "pantry_impact_log"
+
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, ForeignKey("user.user_id"), nullable=False)
+    pantry_item_id = Column(Integer, nullable=True)
+    deleted_date = Column(Date, nullable=False)
+    expiration_date = Column(Date, nullable=True)
+    counted_as_saved = Column(Boolean, nullable=False)
+
+    user = relationship("User", back_populates="pantry_impact_logs")
