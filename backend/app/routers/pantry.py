@@ -11,6 +11,8 @@ from app.services.background_jobs import update_recipe_scores_background_task
 from db.rds_db import SessionLocal
 from db import models 
 import logging
+from app.routers.auth_helpers import decode_token
+from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 
 logger = logging.getLogger(__name__)
 
@@ -20,6 +22,8 @@ router = APIRouter(
     responses={404: {"description": "Not found"}},
 )
 SPOON_API_KEY = os.getenv("SPOONACULAR_API_KEY") 
+
+bearer = HTTPBearer(auto_error = True)
 
 # get db since it's not in rds_db.py
 def get_db():
@@ -281,3 +285,67 @@ def validate_item(query: str):
         return {"results": spoon_results}
 
     return {"results": []}
+
+@router.post("/cook/{recipeID}")
+def cook_recipe(recipeID: int, backgroundTask: BackgroundTasks, db: Session = Depends(get_db), credentials: HTTPAuthorizationCredentials = Depends(bearer)):
+    token = credentials.credentials
+    token_data = decode_token(token)
+    userID = token_data.user_id
+    url = "https://api.spoonacular.com/recipes/{recipe_id}/information"
+    params = {
+        "apiKey": SPOON_API_KEY,
+        "includeNutrition": False
+    }
+    logger.info(f"Cooking Recipe {recipe_id} for User {user_id}")
+    resp = requests.get(url, params=params)
+
+    if not resp.ok:
+        raise HTTPException(status_code=400, detail="Could not fetch recipe information from Spoonacular")
+    
+    data = resp.json()
+    ingredients = data.get("extendedIngredients", [])
+    
+    removed_items_names = []
+    
+    # 2. Iterate through recipe ingredients
+    for ingredient in ingredients:
+        spoon_id = ingredient.get("id")
+        
+        if not spoon_id:
+            continue
+            
+        # find a matching item in the User's Pantry using the token's user_id
+        # fetch recipe details from Spoonacular
+        # remove the ingredients that this recipe uses from the user's pantry etnrees
+        # logger info 
+        pantry_item = (
+            db.query(models.PantryItem)
+            .join(models.StoreItem)
+            .filter(
+                models.PantryItem.user_id == user_id, # <--- Used here
+                models.StoreItem.spoonacular_id == spoon_id
+            )
+            .first() 
+        )
+        
+        if pantry_item:
+            item_name = pantry_item.store_item.item_name
+            removed_items_names.append(item_name)
+            db.delete(pantry_item)
+
+    db.commit()
+
+    # Re-score recipes for this user
+    backgroundTask.add_task(update_recipe_scores_background_task, userID)
+    
+    if not removed_items_names:
+        return {
+            "status": "warning", 
+            "message": "Recipe cooked, but no matching ingredients were found in your pantry to remove."
+        }
+        
+    return {
+        "status": "success", 
+        "message": "Ingredients removed from pantry",
+        "removed_items": removed_items_names
+    }

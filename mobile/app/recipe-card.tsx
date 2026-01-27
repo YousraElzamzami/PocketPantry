@@ -7,7 +7,7 @@ import {
   ScrollView,
   ActivityIndicator,
   Image,
-  TouchableOpacity,
+  TouchableOpacity, Alert
 } from 'react-native';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { API_URL } from '../src/services/api';
@@ -38,7 +38,7 @@ export default function RecipeCardScreen() {
   const router = useRouter();
   const params = useLocalSearchParams();
   const recipeId = params.recipeId as string;
-
+  const [isCooking, setIsCooking] = useState(false);
   useEffect(() => {
     loadRecipeDetail();
   }, [recipeId]);
@@ -79,13 +79,56 @@ export default function RecipeCardScreen() {
   };
 
   const handleCookAction = async () => {
+    if (!recipeId) return;
+
+    setIsCooking(true); // Start the button spinner
+
     try {
-      console.log("Removing ingredients from pantry...");
-    } catch (error) {
-      console.error(error);
+      // 1. Get the token from storage
+      const token = await AsyncStorage.getItem('userToken');
+
+      if (!token) {
+        Alert.alert("Error", "You must be logged in to update your pantry.");
+        setIsCooking(false);
+        return;
+      }
+
+      console.log("Cooking recipe...");
+
+      // 2. Call the API with the Token in the Header
+      // Note: We do NOT need to send a body. The backend reads the User ID from the token.
+      const response = await fetch(`${API_URL}/pantry/cook/${recipeId}`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}` 
+        }
+      });
+
+      const result = await response.json();
+
+      if (!response.ok) {
+        throw new Error(result.detail || 'Failed to update pantry');
+      }
+
+      // 3. Handle Success/Warning messages
+      if (result.status === 'warning') {
+        Alert.alert("Notice", result.message);
+      } else {
+        const count = result.removed_items ? result.removed_items.length : 0;
+        Alert.alert(
+          "Bon Appétit! 👨‍🍳", 
+          `We removed ${count} ingredients from your pantry.`
+        );
+      }
+
+    } catch (error: any) {
+      console.error('Cook error:', error);
+      Alert.alert("Error", error.message || "Could not update pantry.");
+    } finally {
+      setIsCooking(false); // Stop the button spinner
     }
   };
-
   if (loading) {
     return (
       <View style={styles.centerContainer}>
