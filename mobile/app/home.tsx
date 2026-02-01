@@ -240,7 +240,7 @@ export default function HomeScreen() {
   };
 
   // Add a new pantry item
-  const handleAddItem = async (newItem: any) => {
+  const handleAddItem = async (newItem: any, force = false) => {
     try {
       const response = await fetch(`${API_URL}/pantry/add`, {
         method: 'POST',
@@ -249,13 +249,41 @@ export default function HomeScreen() {
           user_id: user?.user_id,
           item_name: newItem.name,
           expiration_date: newItem.expirationDate,
-          category: newItem.category 
+          category: newItem.category ,
+          force_create: force
         }),
       });
 
       const data = await response.json();
 
-      if (response.ok) {
+      // NEW CASE: Found Similar Items
+      if (data.status === "ambiguous") {
+        const suggestion = data.matches[0];
+        
+        Alert.alert(
+            "Similar Item Found",
+            `We already have "${suggestion}" in the database. To keep things organized, please use that instead.`,
+            [
+                {
+                    text: "Cancel",
+                    style: "cancel",
+                    onPress: () => console.log("User cancelled addition")
+                    // Do nothing -> Item is NOT added.
+                },
+                {
+                    text: `Use "${suggestion}"`,
+                    onPress: () => {
+                        // Resubmit using the EXISTING name
+                        // This triggers the "Exact Match" logic in backend
+                        handleAddItem({ ...newItem, name: suggestion }, false);
+                    }
+                }
+            ]
+        );
+        return; 
+      }
+      //regular code
+      if (data.status === "success") {
         const itemForUI = {
           ...newItem,
           id: data.pantry_id || newItem.id

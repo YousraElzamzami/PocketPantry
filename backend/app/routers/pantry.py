@@ -3,7 +3,7 @@ from sqlalchemy.orm import Session
 from pydantic import BaseModel
 from datetime import date, timedelta
 import dateutil.parser
-from sqlalchemy import func
+from sqlalchemy import func, or_
 import os
 import requests
 from app.services.background_jobs import update_recipe_scores_background_task
@@ -40,6 +40,9 @@ class PantryAddRequest(BaseModel):
     item_name: str
     expiration_date: str | None = None
     category: str | None = None
+    #should never be true but adding just in case
+    force_create: bool = False
+
 
 @router.post("/add")
 def add_to_pantry(request: PantryAddRequest, background_task: BackgroundTasks, db: Session = Depends(get_db)):
@@ -54,6 +57,28 @@ def add_to_pantry(request: PantryAddRequest, background_task: BackgroundTasks, d
         .filter(func.lower(models.StoreItem.item_name) == normalized_name)
         .first()
     )
+    
+    
+    #fuzzy finder: check if we have a similar item
+    # We only do this check if we aren't "forcing" the creation.
+    if not store_item and not request.force_create:
+        suggestions = db.query(models.StoreItem).filter(
+            or_(
+                # Case A: Input "Motts Apple Sauce" contains existing item "Apple Sauce"
+                func.strpos(normalized_name, func.lower(models.StoreItem.item_name)) > 0,
+                # Case B: Existing item "Green Apple" contains input "Apple"
+                models.StoreItem.item_name.ilike(f"%{normalized_name}%")
+            )
+        ).order_by(func.length(models.StoreItem.item_name).desc()).limit(3).all()
+
+        # If we found matches, STOP and tell the frontend.
+        if suggestions:
+            return {
+                "status": "ambiguous",
+                "matches": [s.item_name for s in suggestions]
+            }
+    
+    
     
     #If not, create it
     if not store_item:
@@ -86,6 +111,25 @@ def add_to_pantry(request: PantryAddRequest, background_task: BackgroundTasks, d
             .filter(models.StoreItem.spoonacular_id == spoon_id)
             .first()
         )
+        
+        # #fuzzy finder: check if we have a similar item
+        # # We only do this check if we aren't "forcing" the creation.
+        # if not store_item and not request.force_create:
+        #     suggestions = db.query(models.StoreItem).filter(
+        #         or_(
+        #             # Case A: Input "Motts Apple Sauce" contains existing item "Apple Sauce"
+        #             func.strpos(normalized_name, func.lower(models.StoreItem.item_name)) > 0,
+        #             # Case B: Existing item "Green Apple" contains input "Apple"
+        #             models.StoreItem.item_name.ilike(f"%{normalized_name}%")
+        #         )
+        #     ).limit(3).all()
+
+        #     # If we found matches, STOP and tell the frontend.
+        #     if suggestions:
+        #         return {
+        #             "status": "ambiguous",
+        #             "matches": [s.item_name for s in suggestions]
+        #         }
         
         # Only create if it doesn't exist by spoonacular_id
         if not store_item:
@@ -270,6 +314,7 @@ def update_pantry_item(pantry_item_id: int, request: PantryUpdateRequest, backgr
     background_task.add_task(update_recipe_scores_background_task, item.user_id)
 
     return {"status": "updated", "id": pantry_item_id}
+
 @router.get("/validate/{query}")
 def validate_item(query: str):
     normalized = query.strip().lower()
