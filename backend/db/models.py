@@ -27,11 +27,9 @@ class User(Base):
 
     
 
-
 class DietaryRestriction(Base):
     __tablename__ = "dietary_restriction"
-    
-    user_id = Column(Integer, ForeignKey("user.user_id"), nullable=False)
+    user_id = Column(Integer, ForeignKey("user.user_id"), primary_key = True, nullable=False)
     diet_type = Column(Text, nullable=True)  # Comma-separated
     allergy_type = Column(Text, nullable=True)  # Comma-separated
     favorite_ingredients = Column(Text, nullable=True)  # Comma-separated
@@ -40,6 +38,7 @@ class DietaryRestriction(Base):
     min_fat = Column(Integer, nullable=True)
     min_carbs = Column(Integer, nullable=True)
     min_protein = Column(Integer, nullable=True)
+
 
 # Pantry Item Table 
 # the primary key should actually be the combination of the (user_id,item_id) tuple 

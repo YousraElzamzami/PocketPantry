@@ -354,12 +354,12 @@ def cook_recipe(recipeID: int, backgroundTask: BackgroundTasks, db: Session = De
     token = credentials.credentials
     token_data = decode_token(token)
     userID = token_data.user_id
-    url = "https://api.spoonacular.com/recipes/{recipe_id}/information"
+    url = "https://api.spoonacular.com/recipes/{recipeID}/information"
     params = {
         "apiKey": SPOON_API_KEY,
         "includeNutrition": False
     }
-    logger.info(f"Cooking Recipe {recipe_id} for User {user_id}")
+    logger.info(f"Cooking Recipe {recipeID} for User {userID}")
     resp = requests.get(url, params=params)
 
     if not resp.ok:
@@ -385,7 +385,7 @@ def cook_recipe(recipeID: int, backgroundTask: BackgroundTasks, db: Session = De
             db.query(models.PantryItem)
             .join(models.StoreItem)
             .filter(
-                models.PantryItem.user_id == user_id, # <--- Used here
+                models.PantryItem.user_id == userID, # <--- Used here
                 models.StoreItem.spoonacular_id == spoon_id
             )
             .first() 
