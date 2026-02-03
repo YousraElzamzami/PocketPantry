@@ -11,6 +11,7 @@ import {
 } from 'react-native';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { API_URL } from '../src/services/api';
+import AsyncStorage  from '@react-native-async-storage/async-storage';
 
 interface RecipeDetail {
   id: number;
@@ -55,10 +56,12 @@ export default function RecipeCardScreen() {
       console.log(`Loading recipe detail for recipe ${recipeId}...`);
       
       // Call backend to get full recipe information
-       const response = await fetch(`${API_URL}/recipes/${recipeId}/information?includeNutrition=true`);
-      
+      const url= `${API_URL}/recipes/${recipeId}/information?includeNutrition=true`;
+      console.log(" FETCHING URL:", url);
+      const response = await fetch(url);
+
       if (!response.ok) {
-        throw new Error(`Failed to fetch recipe: ${response.statusText}`);
+        throw new Error(`Failed to fetch recipe: ${response.statusText}, server returned ${response.status}`);
       }
       
       const data = await response.json();

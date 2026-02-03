@@ -5,6 +5,7 @@ import os
 import logging
 from db import models
 from app.dependencies import get_db
+from .mockData import MOCK_RECIPE_DB
 
 logger = logging.getLogger(__name__)
 
@@ -164,12 +165,21 @@ async def get_personalized_recipes(user_id: int,  db: Session = Depends(get_db))
                 if response.status_code == 402:
                     logger.warning("⚠️  API limit reached - using mock test data")
                     recipes = [
-                        {"id": 999001, "title": "Grilled Chicken with Roasted Vegetables"},
-                        {"id": 999002, "title": "Creamy Tomato Pasta"},
-                        {"id": 999003, "title": "Asian Stir-Fry Bowl"},
-                        {"id": 999004, "title": "Mediterranean Quinoa Salad"},
-                        {"id": 999005, "title": "Chocolate Chip Banana Bread"}
+                        {
+                            "id": r_id,
+                            "title": data["title"],
+                            "image": data.get("image", ""),
+                            "imageType": "jpg"
+                        }
+                        for r_id, data in MOCK_RECIPE_DB.items()
                     ]
+                    #recipes = [
+                        #{"id": 999001, "title": "Grilled Chicken with Roasted Vegetables"},
+                       # {"id": 999002, "title": "Creamy Tomato Pasta"},
+                      #  {"id": 999003, "title": "Asian Stir-Fry Bowl"},
+                       # {"id": 999004, "title": "Mediterranean Quinoa Salad"},
+                       # {"id": 999005, "title": "Chocolate Chip Banana Bread"}
+                   # ]
                 else:
                     raise HTTPException(
                         status_code=response.status_code,
@@ -229,13 +239,17 @@ async def get_personalized_recipes(user_id: int,  db: Session = Depends(get_db))
         logger.error(f"Unexpected error: {str(e)}")
         raise HTTPException(status_code=500, detail=f"Internal server error: {str(e)}")
 
-@router.get("/{recipe_id}")
+@router.get("/{recipe_id}/information")
 async def get_recipe_information(
     recipe_id: int,
     includeNutrition: bool = True,
     db: Session = Depends(get_db)
 ):
     """Get detailed information about a specific recipe - checks database first, then API"""
+    if recipe_id in MOCK_RECIPE_DB:
+        logger.info(f"Returning MOCK details for recipe {recipe_id}")
+        print("hello")
+        return MOCK_RECIPE_DB[recipe_id]
     
     # First, try to get from database
     db_recipe = db.query(models.Recipe).filter(
@@ -278,12 +292,18 @@ async def get_recipe_information(
             )
             
             if response.status_code != 200:
+                if response.status_code == 402:
+                    logger.error("Spooonacular API: Hit Request limit for the day")
+                    if recipe_id in MOCK_RECIPE_DB:
+                        return MOCK_RECIPE_DB.get(recipe_id)
+                
                 logger.error(f"Spoonacular API error: {response.text}")
-                raise HTTPException(
-                    status_code=response.status_code,
-                    detail=f"Failed to fetch recipe information"
-                )
+                logger.info("🔄 Serving Default Mock Recipe (Banana Bread) as fallback")
+                fallback_recipe = MOCK_RECIPE_DB[999005].copy()
+                fallback_recipe['title'] = f"[Demo] {fallback_recipe['title']}" # Optional: mark as demo
+                return fallback_recipe
             
+                
             data = response.json()
             logger.info(f"Successfully fetched recipe {recipe_id}")
             
