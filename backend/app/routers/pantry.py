@@ -192,7 +192,9 @@ def get_user_pantry(user_id: int, background_task:BackgroundTasks, db: Session =
         if url.startswith("http"):
             return url
         return f"{BASE}{url}"
-
+    # NOTE: this is triggering the background task every time the page loads, not just when the pantry is updated
+    # Just for the sake of saving on API calls, I feel like we should only do this when the pantry is changed
+    # Also, if the alg doesn't see a change in the pantry, it shouldn't recompute the scores on the recipe page I feel like
     logger.info("about to add recipe scoring to background_task thingy")
     background_task.add_task(update_recipe_scores_background_task, user_id)
     return {

@@ -11,7 +11,8 @@ import {
 } from 'react-native';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { API_URL } from '../src/services/api';
-import AsyncStorage  from '@react-native-async-storage/async-storage';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { Heart } from 'lucide-react-native';
 
 interface RecipeDetail {
   id: number;
@@ -40,9 +41,29 @@ export default function RecipeCardScreen() {
   const params = useLocalSearchParams();
   const recipeId = params.recipeId as string;
   const [isCooking, setIsCooking] = useState(false);
+  const [isFavorite, setIsFavorite] = useState(false);
   useEffect(() => {
     loadRecipeDetail();
   }, [recipeId]);
+
+  useEffect(() => {
+    checkIfFavorited();
+  }, [recipeId]);
+
+  const checkIfFavorited = async () => {
+    const token = await AsyncStorage.getItem('userToken');
+    if (!token || !recipeId) return;
+
+    try {
+      const response = await fetch(`${API_URL}/favorites/check/${recipeId}`, {
+        headers: { 'Authorization': `Bearer ${token}` }
+      });
+      const data = await response.json();
+      setIsFavorite(data.is_favorited);
+    } catch (err) {
+      console.error('Error checking favorite status:', err);
+    }
+  };
 
   const loadRecipeDetail = async () => {
     if (!recipeId) {
@@ -54,16 +75,16 @@ export default function RecipeCardScreen() {
     try {
       setError(null);
       console.log(`Loading recipe detail for recipe ${recipeId}...`);
-      
+
       // Call backend to get full recipe information
-      const url= `${API_URL}/recipes/${recipeId}/information?includeNutrition=true`;
+      const url = `${API_URL}/recipes/${recipeId}/information?includeNutrition=true`;
       console.log(" FETCHING URL:", url);
       const response = await fetch(url);
 
       if (!response.ok) {
         throw new Error(`Failed to fetch recipe: ${response.statusText}, server returned ${response.status}`);
       }
-      
+
       const data = await response.json();
       console.log('Recipe detail loaded:', data);
       setRecipe(data);
@@ -104,7 +125,7 @@ export default function RecipeCardScreen() {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}` 
+          'Authorization': `Bearer ${token}`
         }
       });
 
@@ -120,7 +141,7 @@ export default function RecipeCardScreen() {
       } else {
         const count = result.removed_items ? result.removed_items.length : 0;
         Alert.alert(
-          "Bon Appétit! 👨‍🍳", 
+          "Bon Appétit! 👨‍🍳",
           `We removed ${count} ingredients from your pantry.`
         );
       }
@@ -132,6 +153,41 @@ export default function RecipeCardScreen() {
       setIsCooking(false); // Stop the button spinner
     }
   };
+
+  const handleFavorite = async () => {
+    console.log('handleFavorite called, recipeId:', recipeId);
+    const token = await AsyncStorage.getItem('userToken');
+    console.log('Token:', token ? 'exists' : 'null');
+    if (!token) {
+      Alert.alert("Error", "You must be logged in to favorite recipes.");
+      return;
+    }
+
+    try {
+      if (isFavorite) {
+        // Remove from favorites
+        await fetch(`${API_URL}/favorites/${recipeId}`, {
+          method: 'DELETE',
+          headers: { 'Authorization': `Bearer ${token}` }
+        });
+      } else {
+        // Add to favorites
+        await fetch(`${API_URL}/favorites`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${token}`
+          },
+          body: JSON.stringify({ recipe_id: parseInt(recipeId) })
+        });
+      }
+      setIsFavorite(!isFavorite);
+    } catch (err) {
+      console.error('Error toggling favorite:', err);
+      Alert.alert("Error", "Could not update favorite.");
+    }
+  };
+
   if (loading) {
     return (
       <View style={styles.centerContainer}>
@@ -159,6 +215,13 @@ export default function RecipeCardScreen() {
       <View style={styles.header}>
         <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
           <Text style={styles.backButtonText}>← Back</Text>
+        </TouchableOpacity>
+        <TouchableOpacity onPress={handleFavorite} style={styles.heartButton}>
+          <Heart
+            color="#059669"
+            size={24}
+            fill={isFavorite ? "#059669" : "transparent"}
+          />
         </TouchableOpacity>
       </View>
 
@@ -255,11 +318,11 @@ export default function RecipeCardScreen() {
         <View style={styles.bottomPadding} />
       </ScrollView>
       {recipe && (
-      <CookRecipeButton 
-        recipeTitle={recipe.title} 
-        onConfirm={handleCookAction} 
-      />
-     )}
+        <CookRecipeButton
+          recipeTitle={recipe.title}
+          onConfirm={handleCookAction}
+        />
+      )}
     </View>
   );
 }
@@ -283,6 +346,19 @@ const styles = StyleSheet.create({
     backgroundColor: '#fff',
     borderBottomWidth: 1,
     borderBottomColor: '#e0e0e0',
+    flexDirection: 'row',          // ADD
+    justifyContent: 'space-between', // ADD
+    alignItems: 'center',          // ADD
+  },
+  heartButton: {
+    backgroundColor: 'white',
+    borderRadius: 20,
+    padding: 8,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 4,
+    elevation: 3,
   },
   backButton: {
     flexDirection: 'row',
@@ -460,4 +536,5 @@ const styles = StyleSheet.create({
   bottomPadding: {
     height: 30,
   },
+
 });
