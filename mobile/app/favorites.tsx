@@ -121,10 +121,7 @@ export default function FavoritesScreen() {
             <TouchableOpacity
               key={recipe.id}
               style={styles.recipeCard}
-              onPress={() => {
-                console.log('Navigating to recipe:', recipe);
-                router.push(`/recipe-card?id=${recipe.id}`);
-              }}
+              onPress={() => router.push(`/recipe-card?recipeId=${recipe.id}`)}
             >
               {recipe.image && (
                 <Image source={{ uri: recipe.image }} style={styles.recipeImage} />
@@ -136,6 +133,11 @@ export default function FavoritesScreen() {
                 {recipe.readyInMinutes && (
                   <Text style={styles.recipeTime}>
                     🕐 {recipe.readyInMinutes} min
+                    🍽️ {recipe.servings && (
+                      <Text style={styles.recipeServings}>
+                        {recipe.servings} servings
+                      </Text>
+                    )}
                   </Text>
                 )}
               </View>
