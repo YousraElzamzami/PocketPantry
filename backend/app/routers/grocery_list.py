@@ -27,8 +27,22 @@ def add_grocery_item(
     token_data = decode_token(token)
     user_id = token_data.user_id
     
+    # item_id is the spoonacular_id - validate it's provided
+    if not payload.item_id:
+        raise HTTPException(status_code=400, detail="This item cannot be added to your grocery list. Please select a valid ingredient.")
+    
+    # Check if item already exists in user's grocery list
+    existing = db.query(models.GroceryListItem).filter(
+        models.GroceryListItem.user_id == user_id,
+        models.GroceryListItem.item_id == payload.item_id
+    ).first()
+    
+    if existing:
+        raise HTTPException(status_code=400, detail="Item already in your grocery list")
+    
     item = models.GroceryListItem(
         user_id=user_id,
+        item_id=payload.item_id,  # This is the spoonacular_id
         item_name=payload.item_name,
         quantity=payload.quantity,
         is_checked=0,
@@ -65,7 +79,7 @@ def update_grocery_item(
     credentials: HTTPAuthorizationCredentials = Depends(bearer),
     db: Session = Depends(get_db),
 ):
-    """Update a grocery list item (name, quantity, or checked status)"""
+    """Update a grocery list item (quantity or checked status)"""
     token = credentials.credentials
     token_data = decode_token(token)
     user_id = token_data.user_id
@@ -79,8 +93,6 @@ def update_grocery_item(
         raise HTTPException(status_code=404, detail="Grocery item not found")
     
     # Update fields if provided
-    if payload.item_name is not None:
-        item.item_name = payload.item_name
     if payload.quantity is not None:
         item.quantity = payload.quantity
     if payload.is_checked is not None:
@@ -133,3 +145,49 @@ def clear_grocery_list(
     db.commit()
     
     return None
+
+@router.get("/search/{query}")
+def search_grocery_items(query: str, db: Session = Depends(get_db)):
+    """Search store_item table for autocomplete suggestions, returns spoonacular_id as item_id"""
+    import os
+    import requests
+    
+    normalized = query.strip().lower()
+    
+    if len(normalized) < 2:
+        return {"results": []}
+    
+    # 1. Check StoreItem first (only items with spoonacular_id)
+    store_items = (
+        db.query(models.StoreItem)
+        .filter(
+            models.StoreItem.item_name.ilike(f"%{normalized}%"),
+            models.StoreItem.spoonacular_id.isnot(None)
+        )
+        .limit(5)
+        .all()
+    )
+    
+    # Return spoonacular_id as item_id
+    results = [{"name": item.item_name, "item_id": item.spoonacular_id} for item in store_items]
+    
+    if results:
+        return {"results": results}
+    
+    # 2. Fallback → Spoonacular
+    SPOON_API_KEY = os.getenv("SPOONACULAR_API_KEY")
+    url = "https://api.spoonacular.com/food/ingredients/search"
+    params = {
+        "query": normalized,
+        "number": 5,
+        "apiKey": SPOON_API_KEY
+    }
+    
+    spoon_res = requests.get(url, params=params).json()
+    
+    if spoon_res.get("results"):
+        # Spoonacular returns "id" which is the spoonacular ingredient ID
+        spoon_results = [{"name": r["name"], "item_id": r["id"]} for r in spoon_res["results"]]
+        return {"results": spoon_results}
+    
+    return {"results": []}

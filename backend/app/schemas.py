@@ -60,17 +60,17 @@ class FavoriteRecipeOut(BaseModel):
 
 # Grocery List Item schemas
 class GroceryListItemCreate(BaseModel):
+    item_id: int  # store_item.item_id
     item_name: str
     quantity: Optional[str] = None
 
 class GroceryListItemUpdate(BaseModel):
-    item_name: Optional[str] = None
     quantity: Optional[str] = None
     is_checked: Optional[int] = None
 
 class GroceryListItemOut(BaseModel):
-    item_id: int
     user_id: int
+    item_id: int  # store_item.item_id
     item_name: str
     quantity: Optional[str] = None
     is_checked: int

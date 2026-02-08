@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useRef, useCallback } from 'react';
 import {
   View,
   Text,
@@ -9,23 +9,149 @@ import {
   ScrollView,
   Alert,
 } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useRouter, useFocusEffect } from 'expo-router';
 import { ChevronLeft, Plus, Trash2, ShoppingBag } from 'lucide-react-native';
+import { API_URL } from '../src/services/api';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+
+interface GroceryItem {
+  item_id: number;
+  item_name: string;
+  quantity?: string;
+  is_checked: number;
+  date_added: string;
+}
 
 export default function GroceryListScreen() {
   const router = useRouter();
-  const [items, setItems] = useState<string[]>([]);
+  const [items, setItems] = useState<GroceryItem[]>([]);
   const [newItem, setNewItem] = useState('');
+  const [selectedItemId, setSelectedItemId] = useState<number | null>(null);
+  const [suggestions, setSuggestions] = useState<{ name: string, item_id: number | null }[]>([]);
+  const [showSuggestions, setShowSuggestions] = useState(false);
+  const autofillTimeoutRef = useRef<any>(null);
 
-  const addItem = () => {
-    if (newItem.trim()) {
-      setItems([...items, newItem.trim()]);
-      setNewItem('');
+  const loadGroceryList = async () => {
+    try {
+      const token = await AsyncStorage.getItem('userToken');
+      if (!token) return;
+
+      const res = await fetch(`${API_URL}/grocery-list`, {
+        headers: {
+          'Authorization': `Bearer ${token}`,
+        },
+      });
+
+      if (res.ok) {
+        const data = await res.json();
+        setItems(data);
+      }
+    } catch (err) {
+      console.log('Load grocery list failed:', err);
     }
   };
 
-  const removeItem = (index: number) => {
-    setItems(items.filter((_, i) => i !== index));
+  useFocusEffect(
+    useCallback(() => {
+      loadGroceryList();
+    }, [])
+  );
+
+  const runAutofill = async (text: string) => {
+    if (!text || text.length < 2) {
+      setSuggestions([]);
+      setShowSuggestions(false);
+      return;
+    }
+    try {
+      const res = await fetch(`${API_URL}/grocery-list/search/${encodeURIComponent(text)}`);
+      if (!res.ok) {
+        setSuggestions([]);
+        setShowSuggestions(false);
+        return;
+      }
+      const data = await res.json();
+      if (data.results && data.results.length > 0) {
+        setSuggestions(data.results);
+        setShowSuggestions(true);
+      } else {
+        setSuggestions([]);
+        setShowSuggestions(false);
+      }
+    } catch (err) {
+      console.log("Autofill failed:", err);
+    }
+  };
+
+  const handleInputChange = (text: string) => {
+    setNewItem(text);
+    setSelectedItemId(null); // Reset selection when user types
+    if (autofillTimeoutRef.current) clearTimeout(autofillTimeoutRef.current);
+    autofillTimeoutRef.current = setTimeout(() => runAutofill(text), 300);
+  };
+
+  const addItem = async () => {
+    if (!newItem.trim()) return;
+    
+    if (!selectedItemId) {
+      Alert.alert('Select an item', 'Please select an item from the suggestions list.');
+      return;
+    }
+
+    try {
+      const token = await AsyncStorage.getItem('userToken');
+      if (!token) {
+        Alert.alert('Error', 'Please log in to add items to your grocery list.');
+        return;
+      }
+
+      const res = await fetch(`${API_URL}/grocery-list`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          item_id: selectedItemId,
+          item_name: newItem.trim(),
+        }),
+      });
+
+      if (!res.ok) {
+        const errorData = await res.json();
+        Alert.alert('Error', errorData.detail || 'Could not add item to grocery list.');
+        return;
+      }
+
+      const newGroceryItem = await res.json();
+      setItems([newGroceryItem, ...items]);
+      setNewItem('');
+      setSelectedItemId(null);
+      setShowSuggestions(false);
+    } catch (err) {
+      console.log('Add item failed:', err);
+      Alert.alert('Error', 'Could not add item. Please try again.');
+    }
+  };
+
+  const removeItem = async (itemId: number) => {
+    try {
+      const token = await AsyncStorage.getItem('userToken');
+      if (!token) return;
+
+      const res = await fetch(`${API_URL}/grocery-list/${itemId}`, {
+        method: 'DELETE',
+        headers: {
+          'Authorization': `Bearer ${token}`,
+        },
+      });
+
+      if (res.ok) {
+        setItems(items.filter((item) => item.item_id !== itemId));
+      }
+    } catch (err) {
+      console.log('Delete failed:', err);
+    }
   };
 
   const clearAll = () => {
@@ -34,7 +160,22 @@ export default function GroceryListScreen() {
       'Are you sure you want to clear all items?',
       [
         { text: 'Cancel', style: 'cancel' },
-        { text: 'Clear', style: 'destructive', onPress: () => setItems([]) },
+        { text: 'Clear', style: 'destructive', onPress: async () => {
+          try {
+            const token = await AsyncStorage.getItem('userToken');
+            if (!token) return;
+
+            await fetch(`${API_URL}/grocery-list`, {
+              method: 'DELETE',
+              headers: {
+                'Authorization': `Bearer ${token}`,
+              },
+            });
+            setItems([]);
+          } catch (err) {
+            console.log('Clear failed:', err);
+          }
+        }},
       ]
     );
   };
@@ -61,12 +202,33 @@ export default function GroceryListScreen() {
           <TextInput
             style={styles.input}
             value={newItem}
-            onChangeText={setNewItem}
+            onChangeText={handleInputChange}
             placeholder="Add an item..."
             placeholderTextColor="#9CA3AF"
             onSubmitEditing={addItem}
             returnKeyType="done"
           />
+          {showSuggestions && suggestions.length > 0 && (
+            <ScrollView style={styles.suggestionsContainer} nestedScrollEnabled>
+              {suggestions.map((s, i) => (
+                <TouchableOpacity
+                  key={i}
+                  onPress={() => {
+                    if (s.item_id === null) {
+                      Alert.alert('Invalid item', 'This item cannot be added. Please select a valid ingredient.');
+                      return;
+                    }
+                    setNewItem(s.name);
+                    setSelectedItemId(s.item_id);
+                    setShowSuggestions(false);
+                  }}
+                  style={styles.suggestionItem}
+                >
+                  <Text style={[styles.suggestionText, s.item_id === null && { color: '#9CA3AF' }]}>{s.name}</Text>
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
+          )}
           <TouchableOpacity style={styles.addButton} onPress={addItem}>
             <Plus color="#FFFFFF" size={20} />
           </TouchableOpacity>
@@ -83,10 +245,10 @@ export default function GroceryListScreen() {
               </Text>
             </View>
           ) : (
-            items.map((item, index) => (
-              <View key={index} style={styles.itemCard}>
-                <Text style={styles.itemText}>{item}</Text>
-                <TouchableOpacity onPress={() => removeItem(index)}>
+            items.map((item) => (
+              <View key={item.item_id} style={styles.itemCard}>
+                <Text style={styles.itemText}>{item.item_name}</Text>
+                <TouchableOpacity onPress={() => removeItem(item.item_id)}>
                   <Trash2 color="#EF4444" size={20} />
                 </TouchableOpacity>
               </View>
@@ -192,5 +354,27 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: '#6B7280',
     textAlign: 'center',
+  },
+  suggestionsContainer: {
+    position: 'absolute',
+    top: 52,
+    left: 0,
+    right: 60,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#E5E7EB',
+    borderRadius: 10,
+    zIndex: 1000,
+    maxHeight: 150,
+    overflow: 'hidden',
+  },
+  suggestionItem: {
+    padding: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: '#F3F4F6',
+  },
+  suggestionText: {
+    fontSize: 16,
+    color: '#374151',
   },
 });
