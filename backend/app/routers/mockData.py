@@ -81,8 +81,8 @@ MOCK_RECIPE_DB = {
             ]
         }],
         "extendedIngredients": [
-            {"id": 20444, "original": "1 cup Jasmine Rice", "name": "rice", "amount": 1, "unit": "cup"},
-            {"id": 11090, "original": "2 cups Broccoli florets", "name": "broccoli", "amount": 2, "unit": "cup"},
+            {"id": 10120444, "original": "1 cup Jasmine Rice", "name": "jasmine rice", "amount": 1, "unit": "cup"},
+            {"id": 10011090, "original": "2 cups Broccoli florets", "name": "broccoli florets", "amount": 2, "unit": "cup"},
             {"id": 11124, "original": "2 Carrots, sliced", "name": "carrots", "amount": 2, "unit": "count"},
             {"id": 16124, "original": "2 tbsp Soy Sauce", "name": "soy sauce", "amount": 2, "unit": "tbsp"}
         ],

@@ -440,3 +440,66 @@ def get_monthly_impact(user_id: int, db: Session = Depends(get_db)):
     )
 
     return {"items_saved": saved_count}
+
+
+@router.get("/check-ingredients/{recipe_id}")
+def check_pantry_ingredients(
+    recipe_id: int,
+    credentials: HTTPAuthorizationCredentials = Depends(bearer),
+    db: Session = Depends(get_db)
+):
+    """
+    Check which recipe ingredients the user has in their pantry or grocery list.
+    Returns pantry_ids and grocery_ids for the frontend to determine icon state.
+    """
+    token = credentials.credentials
+    token_data = decode_token(token)
+    user_id = token_data.user_id
+    
+    # Get recipe ingredients from recipe_ingredients table
+    recipe_ingredients = (
+        db.query(models.RecipeIngredients)
+        .join(models.StoreItem, models.RecipeIngredients.item_id == models.StoreItem.item_id)
+        .filter(models.RecipeIngredients.recipe_id == recipe_id)
+        .all()
+    )
+    
+    # Get user's pantry items (spoonacular_ids)
+    pantry_items = (
+        db.query(models.StoreItem.spoonacular_id, models.StoreItem.item_name)
+        .join(models.PantryItem, models.PantryItem.item_id == models.StoreItem.item_id)
+        .filter(models.PantryItem.user_id == user_id)
+        .all()
+    )
+    logger.info(f"User {user_id} pantry items: {[(item[0], item[1]) for item in pantry_items]}")
+    pantry_spoonacular_ids = {item[0] for item in pantry_items if item[0] is not None}
+    logger.info(f"Pantry spoonacular_ids: {pantry_spoonacular_ids}")
+    
+    # Get user's grocery list items (item_id is spoonacular_id)
+    grocery_items = (
+        db.query(models.GroceryListItem.item_id)
+        .filter(models.GroceryListItem.user_id == user_id)
+        .all()
+    )
+    grocery_spoonacular_ids = {item[0] for item in grocery_items if item[0] is not None}
+    
+    # Build result with status for each ingredient
+    result = []
+    for ri in recipe_ingredients:
+        store_item = db.query(models.StoreItem).filter(
+            models.StoreItem.item_id == ri.item_id
+        ).first()
+        
+        if store_item:
+            result.append({
+                "spoonacular_id": store_item.spoonacular_id,
+                "item_name": store_item.item_name,
+                "in_pantry": store_item.spoonacular_id in pantry_spoonacular_ids,
+                "in_grocery": store_item.spoonacular_id in grocery_spoonacular_ids
+            })
+    
+    return {
+        "ingredients": result,
+        "pantry_ids": list(pantry_spoonacular_ids),
+        "grocery_ids": list(grocery_spoonacular_ids)
+    }
