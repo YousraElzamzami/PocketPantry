@@ -32,6 +32,7 @@ export default function AddItemModal({ visible, onClose, onAddItem, initialValue
   const [itemCategory, setItemCategory] = useState('');
   const [expirationDate, setExpirationDate] = useState(new Date());
   const [showDatePicker, setShowDatePicker] = useState(false);
+  const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
 
   const categories = ['Dairy', 'Produce', 'Meat', 'Grains', 'Snacks', 'Beverages', 'Other'];
 
@@ -44,7 +45,49 @@ export default function AddItemModal({ visible, onClose, onAddItem, initialValue
   const [isRecommendingExpiration, setIsRecommendingExpiration] = useState(false);
   const recommendTimeoutRef = useRef<any>(null);
   const userTouchedExpirationRef = useRef(false);
-  const lastRecommendKeyRef = useRef<string>(''); 
+  const lastRecommendKeyRef = useRef<string>('');
+
+  const resetForm = () => {
+    if (autofillTimeoutRef.current) clearTimeout(autofillTimeoutRef.current);
+    if (recommendTimeoutRef.current) clearTimeout(recommendTimeoutRef.current);
+
+    setItemName('');
+    setItemCategory('');
+    setExpirationDate(new Date());
+    setShowDatePicker(false);
+
+    userTouchedExpirationRef.current = false;
+    lastRecommendKeyRef.current = '';
+    setIsRecommendingExpiration(false);
+
+    setSuggestions([]);
+    setShowSuggestions(false);
+    setHasUnsavedChanges(false);
+  };
+
+  const closeAndReset = () => {
+    onClose();
+    setTimeout(() => resetForm(), 0);
+  };
+
+  const handleClose = () => {
+    if (!hasUnsavedChanges) {
+      closeAndReset();
+      return;
+    }
+
+    Alert.alert(
+      "Discard changes?",
+      "You have unsaved changes. If you close, they won’t be saved.",
+      [
+        { text: "Keep editing", style: "cancel" },
+        { text: "Discard", style: "destructive", onPress: closeAndReset },
+      ]
+    );
+  };
+
+
+
 
   const runAutofill = async (text: string) => {
     if (!text || text.length < 2) {
@@ -121,6 +164,7 @@ export default function AddItemModal({ visible, onClose, onAddItem, initialValue
 
   const handleNameChange = (text: string) => {
     setItemName(text);
+    setHasUnsavedChanges(true);
 
     if (autofillTimeoutRef.current) clearTimeout(autofillTimeoutRef.current);
     autofillTimeoutRef.current = setTimeout(() => runAutofill(text), 300);
@@ -185,13 +229,7 @@ export default function AddItemModal({ visible, onClose, onAddItem, initialValue
     };
 
     onAddItem(newItem);
-
-    setItemName('');
-    setItemCategory('');
-    setExpirationDate(new Date());
-    userTouchedExpirationRef.current = false;
-    lastRecommendKeyRef.current = '';
-    setIsRecommendingExpiration(false);
+    closeAndReset();
   };
 
   return (
@@ -199,14 +237,14 @@ export default function AddItemModal({ visible, onClose, onAddItem, initialValue
       visible={visible}
       animationType="slide"
       transparent={true}
-      onRequestClose={onClose}
+      onRequestClose={handleClose}
     >
       <View style={styles.modalOverlay}>
         <View style={styles.modalContent}>
 
           <View style={styles.modalHeader}>
             <Text style={styles.modalTitle}>Add Item</Text>
-            <TouchableOpacity onPress={onClose}>
+            <TouchableOpacity onPress={handleClose}>
               <X color="#6B7280" size={24} />
             </TouchableOpacity>
           </View>
@@ -284,7 +322,10 @@ export default function AddItemModal({ visible, onClose, onAddItem, initialValue
                     styles.categoryButton,
                     itemCategory === cat && styles.categoryButtonActive
                   ]}
-                  onPress={() => setItemCategory(cat)}
+                  onPress={() => {
+                    setItemCategory(cat);
+                    setHasUnsavedChanges(true);
+                  }}
                 >
                   <Text style={[
                     styles.categoryButtonText,
@@ -350,6 +391,7 @@ export default function AddItemModal({ visible, onClose, onAddItem, initialValue
                   if (selectedDate) {
                     userTouchedExpirationRef.current = true; // user is in control now
                     setExpirationDate(selectedDate);
+                    setHasUnsavedChanges(true);
                   }
                 }}
                 minimumDate={new Date()}
@@ -370,7 +412,7 @@ export default function AddItemModal({ visible, onClose, onAddItem, initialValue
             <Text style={styles.addButtonText}>Add to Pantry</Text>
           </TouchableOpacity>
 
-          <TouchableOpacity style={styles.cancelButton} onPress={onClose}>
+          <TouchableOpacity style={styles.cancelButton} onPress={handleClose}>
             <Text style={styles.cancelButtonText}>Cancel</Text>
           </TouchableOpacity>
 
