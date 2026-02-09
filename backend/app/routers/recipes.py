@@ -5,7 +5,7 @@ import os
 import logging
 from db import models
 from app.dependencies import get_db
-from .mockData import MOCK_RECIPE_DB
+#from .mockData import MOCK_RECIPE_DB
 
 logger = logging.getLogger(__name__)
 
@@ -162,17 +162,17 @@ async def get_personalized_recipes(user_id: int,  db: Session = Depends(get_db))
                 logger.error(f"Spoonacular API error: {response.text}")
                 
                 # If API limit reached (402), use mock data for testing
-                if response.status_code == 402:
-                    logger.warning("⚠️  API limit reached - using mock test data")
-                    recipes = [
-                        {
-                            "id": r_id,
-                            "title": data["title"],
-                            "image": data.get("image", ""),
-                            "imageType": "jpg"
-                        }
-                        for r_id, data in MOCK_RECIPE_DB.items()
-                    ]
+                #if response.status_code == 402:
+                #    logger.warning("⚠️  API limit reached - using mock test data")
+                #    recipes = [
+                    #    {
+                    #        "id": r_id,
+                    #        "title": data["title"],
+                    #        "image": data.get("image", ""),
+                    #        "imageType": "jpg"
+                    #    }
+                        #for r_id, data in MOCK_RECIPE_DB.items()
+                    #]
                     #recipes = [
                         #{"id": 999001, "title": "Grilled Chicken with Roasted Vegetables"},
                        # {"id": 999002, "title": "Creamy Tomato Pasta"},
@@ -180,11 +180,11 @@ async def get_personalized_recipes(user_id: int,  db: Session = Depends(get_db))
                        # {"id": 999004, "title": "Mediterranean Quinoa Salad"},
                        # {"id": 999005, "title": "Chocolate Chip Banana Bread"}
                    # ]
-                else:
-                    raise HTTPException(
-                        status_code=response.status_code,
-                        detail=f"Spoonacular API error: {response.text}"
-                    )
+                #else:
+                #    raise HTTPException(
+                #        status_code=response.status_code,
+                #        detail=f"Spoonacular API error: {response.text}"
+                #    )
             else:
                 data = response.json()
                 recipes = data.get('results', [])
@@ -246,10 +246,10 @@ async def get_recipe_information(
     db: Session = Depends(get_db)
 ):
     """Get detailed information about a specific recipe - checks database first, then API"""
-    if recipe_id in MOCK_RECIPE_DB:
-        logger.info(f"Returning MOCK details for recipe {recipe_id}")
-        print("hello")
-        return MOCK_RECIPE_DB[recipe_id]
+#    if recipe_id in MOCK_RECIPE_DB:
+#        logger.info(f"Returning MOCK details for recipe {recipe_id}")
+#       print("hello")
+#       return MOCK_RECIPE_DB[recipe_id]
     
     # First, try to get from database
     db_recipe = db.query(models.Recipe).filter(
@@ -292,16 +292,21 @@ async def get_recipe_information(
             )
             
             if response.status_code != 200:
-                if response.status_code == 402:
-                    logger.error("Spooonacular API: Hit Request limit for the day")
-                    if recipe_id in MOCK_RECIPE_DB:
-                        return MOCK_RECIPE_DB.get(recipe_id)
+                logger.error(f"Spoonacular API error: {response.text}")
+                raise HTTPException(
+                    status_code=response.status_code,
+                    detail=f"Spoonacular API error: {response.text}"
+                )
+                #if response.status_code == 402:
+                    #logger.error("Spooonacular API: Hit Request limit for the day")
+                    #if recipe_id in MOCK_RECIPE_DB:
+                    #    return MOCK_RECIPE_DB.get(recipe_id)
                 
                 logger.error(f"Spoonacular API error: {response.text}")
                 logger.info("🔄 Serving Default Mock Recipe (Banana Bread) as fallback")
-                fallback_recipe = MOCK_RECIPE_DB[999005].copy()
-                fallback_recipe['title'] = f"[Demo] {fallback_recipe['title']}" # Optional: mark as demo
-                return fallback_recipe
+                #fallback_recipe = MOCK_RECIPE_DB[999005].copy()
+                #fallback_recipe['title'] = f"[Demo] {fallback_recipe['title']}" # Optional: mark as demo
+                #return fallback_recipe
             
                 
             data = response.json()

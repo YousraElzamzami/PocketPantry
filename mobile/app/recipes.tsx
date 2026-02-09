@@ -10,12 +10,15 @@ import {
   RefreshControl,
   TextInput,
   SafeAreaView,
+  Alert,
 } from 'react-native';
 import { Heart } from 'lucide-react-native';
-import { useRouter } from 'expo-router';
+import { useRouter, useFocusEffect } from 'expo-router';
 import { useAuth } from '../src/contexts/AuthContext';
 import BottomNav from '../src/components/BottomNav';
 import { API_URL } from '../src/services/api';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { useCallback } from 'react';
 
 interface Recipe {
   id: number;
@@ -38,18 +41,64 @@ export default function RecipesScreen() {
 
   const [favorites, setFavorites] = useState<Set<number>>(new Set());
 
-  const handleFavorite = (recipeId: number) => {
-    setFavorites(prev => {
-      const newFavorites = new Set(prev);
-      if (newFavorites.has(recipeId)) {
-        newFavorites.delete(recipeId);
+  const handleFavorite = async (recipeId: number) => {
+    const token = await AsyncStorage.getItem('userToken');
+    if (!token) {
+      Alert.alert("Error", "You must be logged in to favorite recipes.");
+      return;
+    }
+
+    const isFavorited = favorites.has(recipeId);
+
+    try {
+      if (isFavorited) {
+        // Remove from favorites
+        await fetch(`${API_URL}/favorites/${recipeId}`, {
+          method: 'DELETE',
+          headers: { 'Authorization': `Bearer ${token}` }
+        });
+        setFavorites(prev => {
+          const newFavorites = new Set(prev);
+          newFavorites.delete(recipeId);
+          return newFavorites;
+        });
       } else {
-        newFavorites.add(recipeId);
+        // Add to favorites
+        await fetch(`${API_URL}/favorites`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${token}`
+          },
+          body: JSON.stringify({ recipe_id: recipeId })
+        });
+        setFavorites(prev => {
+          const newFavorites = new Set(prev);
+          newFavorites.add(recipeId);
+          return newFavorites;
+        });
       }
-      return newFavorites;
-    });
-    // TODO: Save to backend
-    console.log('Favorited recipe:', recipeId);
+    } catch (err) {
+      console.error('Error toggling favorite:', err);
+      Alert.alert("Error", "Could not update favorite.");
+    }
+  };
+
+  const loadFavorites = async () => {
+    const token = await AsyncStorage.getItem('userToken');
+    if (!token) return;
+
+    try {
+      const response = await fetch(`${API_URL}/favorites`, {
+        headers: { 'Authorization': `Bearer ${token}` }
+      });
+      const data = await response.json();
+      // data is an array of { user_id, recipe_id, date_added }
+      const favoriteIds = new Set(data.map((fav: any) => fav.recipe_id));
+      setFavorites(favoriteIds);
+    } catch (err) {
+      console.error('Error loading favorites:', err);
+    }
   };
 
   const loadRecipes = async () => {
@@ -124,6 +173,12 @@ export default function RecipesScreen() {
       loadRecipes();
     }
   }, [user]);
+
+  useFocusEffect(
+  useCallback(() => {
+    loadFavorites();
+  }, [])
+);
 
   const onRefresh = () => {
     setRefreshing(true);
@@ -222,7 +277,7 @@ export default function RecipesScreen() {
                 {/* Arrow Icon */}
                 <Text style={styles.arrowIcon}>›</Text>
               </TouchableOpacity>
-              
+
               {/* Heart Button */}
               <TouchableOpacity
                 style={styles.heartButton}

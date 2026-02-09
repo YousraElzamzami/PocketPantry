@@ -124,9 +124,8 @@ class FavoriteRecipe(Base):
 # Grocery List Items Table - stores user's grocery list
 class GroceryListItem(Base):
     __tablename__ = "grocery_list_items"
-    
-    item_id = Column(Integer, primary_key=True, index=True, autoincrement=True)
-    user_id = Column(Integer, ForeignKey("user.user_id"), nullable=False)
+    user_id = Column(Integer, ForeignKey("user.user_id"), primary_key=True)
+    item_id = Column(Integer, primary_key=True)  # Spoonacular ingredient ID
     item_name = Column(String(255), nullable=False)
     quantity = Column(String(100), nullable=True)  # e.g., "2 lbs", "1 cup"
     is_checked = Column(Boolean, default=False)  
