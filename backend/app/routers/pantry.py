@@ -487,10 +487,14 @@ def get_user_stats(user_id: int, db: Session = Depends(get_db)):
         .count()
     )
     
+    user = db.query(models.User).filter(models.User.user_id == user_id).first()
+    member_since = user.created_at.isoformat() if user and user.created_at else None
+    
     return {
         "items_saved": pantry_count,
         "recipes_tried": recipes_tried,
-        "waste_reduced": waste_reduced
+        "waste_reduced": waste_reduced,
+        "member_since": member_since
     }
 
 

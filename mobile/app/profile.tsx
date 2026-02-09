@@ -37,7 +37,7 @@ import { API_URL } from '../src/services/api';
 export default function ProfileScreen() {
   const { user, logout } = useAuth();
   const router = useRouter();
-  const [stats, setStats] = useState({ items_saved: 0, recipes_tried: 0, waste_reduced: 0 });
+  const [stats, setStats] = useState({ items_saved: 0, recipes_tried: 0, waste_reduced: 0, member_since: null as string | null });
 
   useEffect(() => {
     fetchUserStats();
@@ -122,7 +122,11 @@ export default function ProfileScreen() {
             </View>
             <View style={styles.userDetailRow}>
               <Calendar color="#6B7280" size={16} />
-              <Text style={styles.userMemberSince}>Member since 2024</Text>
+              <Text style={styles.userMemberSince}>
+                {stats.member_since 
+                  ? `Member since ${new Date(stats.member_since).toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}`
+                  : 'Member since 2026'}
+              </Text>
             </View>
           </View>
         </View>
