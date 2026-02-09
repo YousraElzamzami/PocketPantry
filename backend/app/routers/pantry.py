@@ -386,7 +386,6 @@ def cook_recipe(recipeID: int, backgroundTask: BackgroundTasks, db: Session = De
                 "apiKey": SPOON_API_KEY,
                 "includeNutrition": False
             }
-        
             resp = requests.get(url, params=params)
 
             if not resp.ok:
