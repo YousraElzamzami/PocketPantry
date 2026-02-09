@@ -21,13 +21,24 @@ interface AddItemModalProps {
   onClose: () => void;
   onAddItem: (item: any) => void;
   initialValues?: { name: string; category: string } | null;
+
+  aiEnabled: boolean;
+  token: string | null;
 }
 
 type ExpirationResp = {
   suggested_date?: string; // "YYYY-MM-DD"
 };
 
-export default function AddItemModal({ visible, onClose, onAddItem, initialValues }: AddItemModalProps) {
+
+export default function AddItemModal({
+  visible,
+  onClose,
+  onAddItem,
+  initialValues,
+  aiEnabled,
+  token,
+}: AddItemModalProps) {
   const [itemName, setItemName] = useState('');
   const [itemCategory, setItemCategory] = useState('');
   const [expirationDate, setExpirationDate] = useState(new Date());
@@ -56,6 +67,7 @@ export default function AddItemModal({ visible, onClose, onAddItem, initialValue
     setExpirationDate(new Date());
     setShowDatePicker(false);
 
+
     userTouchedExpirationRef.current = false;
     lastRecommendKeyRef.current = '';
     setIsRecommendingExpiration(false);
@@ -69,6 +81,14 @@ export default function AddItemModal({ visible, onClose, onAddItem, initialValue
     onClose();
     setTimeout(() => resetForm(), 0);
   };
+
+/*useEffect(() => {
+  console.log("[AddItemModal] aiEnabled prop =", aiEnabled);
+}, [aiEnabled]);
+
+useEffect(() => {
+  console.log("[AddItemModal] visible =", visible);
+}, [visible]);*/
 
   const handleClose = () => {
     if (!hasUnsavedChanges) {
@@ -85,9 +105,6 @@ export default function AddItemModal({ visible, onClose, onAddItem, initialValue
       ]
     );
   };
-
-
-
 
   const runAutofill = async (text: string) => {
     if (!text || text.length < 2) {
@@ -122,40 +139,47 @@ export default function AddItemModal({ visible, onClose, onAddItem, initialValue
   };
 
   const fetchExpirationRecommendation = async (name: string, category: string) => {
+    if (!aiEnabled) return;
+    if (!token) return;
+
     const trimmed = name.trim();
     if (trimmed.length < 2) return;
 
-    // if user already picked a date manually, do not overwrite
     if (userTouchedExpirationRef.current) return;
 
-    const key = `${trimmed.toLowerCase()}|${(category || '').toLowerCase()}`;
-    if (key === lastRecommendKeyRef.current) return; // don’t spam for same inputs
+    const key = `${trimmed.toLowerCase()}|${(category || "").toLowerCase()}`;
+    if (key === lastRecommendKeyRef.current) return;
 
     setIsRecommendingExpiration(true);
 
     try {
       const res = await fetch(`${API_URL}/pantry/expiration/recommend`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
         body: JSON.stringify({ name: trimmed, category: category || null }),
       });
 
-      if (!res.ok) return;
+      if (!res.ok) {
+        return;
+      }
 
-      const data: ExpirationResp = await res.json();
+      const data: ExpirationResp & { source?: string } = await res.json();
+      if (data.source === "disabled") return;
+
       if (!data?.suggested_date) return;
 
-      const [yyyy, mm, dd] = data.suggested_date.split('-').map(Number);
+      const [yyyy, mm, dd] = data.suggested_date.split("-").map(Number);
       if (!yyyy || !mm || !dd) return;
 
       const suggested = new Date(yyyy, mm - 1, dd);
-
       if (userTouchedExpirationRef.current) return;
 
       setExpirationDate(suggested);
       lastRecommendKeyRef.current = key;
     } catch (e) {
-      // fail silently
       console.log("Expiration recommend failed:", e);
     } finally {
       setIsRecommendingExpiration(false);
@@ -185,7 +209,6 @@ export default function AddItemModal({ visible, onClose, onAddItem, initialValue
       const finalCategory = match || "Other";
       setItemCategory(finalCategory);
 
-      // optional: auto-recommend when modal is prefilled
       setTimeout(() => {
         fetchExpirationRecommendation(initialValues.name, finalCategory);
       }, 200);
@@ -195,6 +218,7 @@ export default function AddItemModal({ visible, onClose, onAddItem, initialValue
 
   // If category changes after name exists, re-recommend (debounced)
   useEffect(() => {
+    if (!aiEnabled) return;
     if (!itemName || itemName.trim().length < 2) return;
     if (userTouchedExpirationRef.current) return;
 
@@ -205,6 +229,30 @@ export default function AddItemModal({ visible, onClose, onAddItem, initialValue
 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [itemCategory]);
+
+  // If aiEnabled changes, re-run recommendation (if possible)
+  useEffect(() => {
+    if (!aiEnabled) {
+      setIsRecommendingExpiration(false);
+      return;
+    }
+
+    userTouchedExpirationRef.current = false;
+    lastRecommendKeyRef.current = "";
+
+    if (
+      itemName.trim().length >= 2 &&
+      itemCategory
+    ) {
+      if (recommendTimeoutRef.current) clearTimeout(recommendTimeoutRef.current);
+      recommendTimeoutRef.current = setTimeout(() => {
+        fetchExpirationRecommendation(itemName, itemCategory);
+      }, 200);
+    }
+
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [aiEnabled, token]);
+
 
   const handleAddItem = () => {
     if (!itemName.trim()) {
@@ -241,7 +289,6 @@ export default function AddItemModal({ visible, onClose, onAddItem, initialValue
     >
       <View style={styles.modalOverlay}>
         <View style={styles.modalContent}>
-
           <View style={styles.modalHeader}>
             <Text style={styles.modalTitle}>Add Item</Text>
             <TouchableOpacity onPress={handleClose}>
@@ -415,7 +462,6 @@ export default function AddItemModal({ visible, onClose, onAddItem, initialValue
           <TouchableOpacity style={styles.cancelButton} onPress={handleClose}>
             <Text style={styles.cancelButtonText}>Cancel</Text>
           </TouchableOpacity>
-
         </View>
       </View>
     </Modal>

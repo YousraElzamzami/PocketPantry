@@ -18,6 +18,7 @@ class User(Base):
     username = Column(String(100), nullable=False)
     email = Column(String(255), unique=True, nullable=False)
     password_hash = Column(String(255), nullable=False) 
+    ai_enabled = Column(Boolean, default=True, nullable=False)
 
     pantry_items = relationship("PantryItem", back_populates="user")
     recipe_scores = relationship("UserRecipeScores", back_populates="user")
