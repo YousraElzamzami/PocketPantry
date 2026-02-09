@@ -11,6 +11,7 @@ import {
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useRouter } from 'expo-router';
 import { useAuth } from '../src/contexts/AuthContext';
+//const router = useRouter();
 import {
   User,
   Bell,
@@ -99,6 +100,12 @@ export default function ProfileScreen() {
     subtitle: 'View your list',
     onPress: () => router.push('/grocery-list'),
   },
+  {
+  icon: UserCog,
+  title: 'General',
+  subtitle: 'General app preferences',
+  onPress: () => router.push('/general-settings'),
+},
 ];
 
   return (
