@@ -10,7 +10,7 @@ import {
   Alert,
 } from 'react-native';
 import { useRouter, useFocusEffect } from 'expo-router';
-import { ChevronLeft, Plus, Trash2, ShoppingBag } from 'lucide-react-native';
+import { ChevronLeft, Plus, Trash2, ShoppingBag, Check, CheckCheck } from 'lucide-react-native';
 import { API_URL } from '../src/services/api';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
@@ -180,6 +180,75 @@ export default function GroceryListScreen() {
     );
   };
 
+  const buyItem = async (item: GroceryItem) => {
+    try {
+      const token = await AsyncStorage.getItem('userToken');
+      const userDataStr = await AsyncStorage.getItem('user');
+      console.log('buyItem called for:', item.item_name);
+      console.log('token:', token ? 'exists' : 'missing');
+      console.log('userData:', userDataStr);
+      
+      if (!token || !userDataStr) {
+        console.log('Missing token or userData');
+        return;
+      }
+      
+      const userData = JSON.parse(userDataStr);
+      console.log('Sending to pantry/add:', { user_id: userData.user_id, item_name: item.item_name });
+
+      // Add to pantry
+      const pantryRes = await fetch(`${API_URL}/pantry/add`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          user_id: userData.user_id,
+          item_name: item.item_name,
+        }),
+      });
+
+      console.log('Pantry response status:', pantryRes.status);
+      const responseData = await pantryRes.json();
+      console.log('Pantry response data:', responseData);
+
+      if (responseData.status === 'success') {
+        // Remove from grocery list
+        const deleteRes = await fetch(`${API_URL}/grocery-list/${item.item_id}`, {
+          method: 'DELETE',
+          headers: { 'Authorization': `Bearer ${token}` },
+        });
+        console.log('Delete response status:', deleteRes.status);
+        setItems(items.filter((i) => i.item_id !== item.item_id));
+        Alert.alert('Added!', `${item.item_name} moved to pantry.`);
+      } else if (responseData.status === 'ambiguous') {
+        Alert.alert('Similar item found', `Did you mean: ${responseData.matches.join(', ')}?`);
+      } else {
+        Alert.alert('Error', responseData.detail || 'Could not add item to pantry.');
+      }
+    } catch (err) {
+      console.log('Buy item failed:', err);
+      Alert.alert('Error', 'Could not complete purchase.');
+    }
+  };
+
+  const buyAllItems = () => {
+    if (items.length === 0) return;
+    Alert.alert(
+      'Buy All Items',
+      'Move all items to your pantry?',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Buy All', onPress: async () => {
+          for (const item of items) {
+            await buyItem(item);
+          }
+        }},
+      ]
+    );
+  };
+
   return (
     <SafeAreaView style={styles.container}>
       {/* Header */}
@@ -189,9 +258,14 @@ export default function GroceryListScreen() {
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Grocery List</Text>
         {items.length > 0 && (
-          <TouchableOpacity onPress={clearAll}>
-            <Text style={styles.clearText}>Clear</Text>
-          </TouchableOpacity>
+          <View style={styles.headerActions}>
+            <TouchableOpacity onPress={buyAllItems}>
+              <Text style={styles.boughtAllHeaderText}>Bought All</Text>
+            </TouchableOpacity>
+            <TouchableOpacity onPress={clearAll}>
+              <Text style={styles.clearText}>Clear</Text>
+            </TouchableOpacity>
+          </View>
         )}
         {items.length === 0 && <View style={{ width: 24 }} />}
       </View>
@@ -248,9 +322,14 @@ export default function GroceryListScreen() {
             items.map((item) => (
               <View key={item.item_id} style={styles.itemCard}>
                 <Text style={styles.itemText}>{item.item_name}</Text>
-                <TouchableOpacity onPress={() => removeItem(item.item_id)}>
-                  <Trash2 color="#EF4444" size={20} />
-                </TouchableOpacity>
+                <View style={styles.itemActions}>
+                  <TouchableOpacity onPress={() => buyItem(item)} style={styles.boughtButton}>
+                    <Check color="#10B981" size={18} />
+                  </TouchableOpacity>
+                  <TouchableOpacity onPress={() => removeItem(item.item_id)}>
+                    <Trash2 color="#EF4444" size={20} />
+                  </TouchableOpacity>
+                </View>
               </View>
             ))
           )}
@@ -285,6 +364,16 @@ const styles = StyleSheet.create({
   },
   clearText: {
     color: '#EF4444',
+    fontSize: 14,
+    fontWeight: '600',
+  },
+  headerActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 16,
+  },
+  boughtAllHeaderText: {
+    color: '#10B981',
     fontSize: 14,
     fontWeight: '600',
   },
@@ -376,5 +465,28 @@ const styles = StyleSheet.create({
   suggestionText: {
     fontSize: 16,
     color: '#374151',
+  },
+  boughtAllButton: {
+    backgroundColor: '#10B981',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 12,
+    borderRadius: 10,
+    marginBottom: 16,
+    gap: 8,
+  },
+  boughtAllText: {
+    color: '#FFFFFF',
+    fontSize: 16,
+    fontWeight: '600',
+  },
+  itemActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  boughtButton: {
+    padding: 4,
   },
 });
