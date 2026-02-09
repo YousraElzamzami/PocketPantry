@@ -358,22 +358,38 @@ def cook_recipe(recipeID: int, backgroundTask: BackgroundTasks, db: Session = De
     token_data = decode_token(token)
     userID = token_data.user_id
     logger.info(f"Cooking Recipe {recipeID} for User {userID}")
+    
+    # Log this cooked recipe into the DB
+    cooked_log = models.CookedRecipeLog(
+        user_id=userID,
+        recipe_id=recipeID,
+        cooked_date=date.today()
+    )
+    db.add(cooked_log)
+    
     data = None
     if recipeID in MOCK_RECIPE_DB:
         logger.info(f" Recipe {recipeID} found in Mock Data. Using local ingredients.")
         data = MOCK_RECIPE_DB[recipeID]
     else:
-        url = "https://api.spoonacular.com/recipes/{recipeID}/information"
-        params = {
-            "apiKey": SPOON_API_KEY,
-            "includeNutrition": False
-        }
-    
-        resp = requests.get(url, params=params)
+        # Check database cache (Note: Added this so that the button works even if we run out of API calls)
+        db_recipe = db.query(models.Recipe).filter(models.Recipe.recipe_id == recipeID).first()
+        if db_recipe and db_recipe.extended_ingredients:
+            logger.info(f"Recipe {recipeID} found in database cache. Using cached ingredients.")
+            data = {"extendedIngredients": db_recipe.extended_ingredients}
+        else:
+            # Fallback to API
+            url = f"https://api.spoonacular.com/recipes/{recipeID}/information"
+            params = {
+                "apiKey": SPOON_API_KEY,
+                "includeNutrition": False
+            }
+        
+            resp = requests.get(url, params=params)
 
-        if not resp.ok:
-            raise HTTPException(status_code=400, detail="Could not fetch recipe information from Spoonacular")
-        data = resp.json()
+            if not resp.ok:
+                raise HTTPException(status_code=400, detail="Could not fetch recipe information from Spoonacular")
+            data = resp.json()
 
     # Process ingredients
     ingredients = data.get("extendedIngredients", [])
@@ -442,6 +458,42 @@ def get_monthly_impact(user_id: int, db: Session = Depends(get_db)):
     return {"items_saved": saved_count}
 
 
+@router.get("/stats/{user_id}")
+def get_user_stats(user_id: int, db: Session = Depends(get_db)):
+    """Get user stats for settings page: items saved (pantry count) and recipes tried"""
+    
+    # Count items currently in pantry
+    pantry_count = (
+        db.query(models.PantryItem)
+        .filter(models.PantryItem.user_id == user_id)
+        .count()
+    )
+    
+    # Count recipes cooked (unique recipes)
+    recipes_tried = (
+        db.query(models.CookedRecipeLog.recipe_id)
+        .filter(models.CookedRecipeLog.user_id == user_id)
+        .distinct()
+        .count()
+    )
+    
+    # Count items saved from waste (used before expiration)
+    waste_reduced = (
+        db.query(models.PantryImpactLog)
+        .filter(
+            models.PantryImpactLog.user_id == user_id,
+            models.PantryImpactLog.counted_as_saved == True
+        )
+        .count()
+    )
+    
+    return {
+        "items_saved": pantry_count,
+        "recipes_tried": recipes_tried,
+        "waste_reduced": waste_reduced
+    }
+
+
 @router.get("/check-ingredients/{recipe_id}")
 def check_pantry_ingredients(
     recipe_id: int,
@@ -459,7 +511,6 @@ def check_pantry_ingredients(
     # Get recipe ingredients from recipe_ingredients table
     recipe_ingredients = (
         db.query(models.RecipeIngredients)
-        .join(models.StoreItem, models.RecipeIngredients.item_id == models.StoreItem.item_id)
         .filter(models.RecipeIngredients.recipe_id == recipe_id)
         .all()
     )
@@ -486,17 +537,12 @@ def check_pantry_ingredients(
     # Build result with status for each ingredient
     result = []
     for ri in recipe_ingredients:
-        store_item = db.query(models.StoreItem).filter(
-            models.StoreItem.item_id == ri.item_id
-        ).first()
-        
-        if store_item:
-            result.append({
-                "spoonacular_id": store_item.spoonacular_id,
-                "item_name": store_item.item_name,
-                "in_pantry": store_item.spoonacular_id in pantry_spoonacular_ids,
-                "in_grocery": store_item.spoonacular_id in grocery_spoonacular_ids
-            })
+        result.append({
+            "spoonacular_id": ri.spoonacular_id,
+            "item_name": ri.ingredient_name,
+            "in_pantry": ri.spoonacular_id in pantry_spoonacular_ids,
+            "in_grocery": ri.spoonacular_id in grocery_spoonacular_ids
+        })
     
     return {
         "ingredients": result,

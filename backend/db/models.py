@@ -24,6 +24,7 @@ class User(Base):
     favorite_recipes = relationship("FavoriteRecipe", back_populates="user")
     grocery_list_items = relationship("GroceryListItem", back_populates="user")
     pantry_impact_logs = relationship("PantryImpactLog", back_populates="user")
+    cooked_recipes = relationship("CookedRecipeLog", back_populates="user")
 
     
 
@@ -64,18 +65,17 @@ class StoreItem(Base):
     image_url = Column(String(500))
 
     pantry_items = relationship("PantryItem", back_populates="store_item")
-    recipe_ingredients = relationship("RecipeIngredients", back_populates="store_item")
 
 # Recipe Ingredients Table 
 class RecipeIngredients(Base):
     __tablename__ = "recipe_ingredients"
     recipe_id = Column(Integer, ForeignKey("recipe.recipe_id"), primary_key=True)
-    item_id = Column(Integer, ForeignKey("store_item.item_id"), primary_key=True)
+    spoonacular_id = Column(Integer, primary_key=True)
+    ingredient_name = Column(String(255))
     req_quantity = Column(Float)
     measurement_unit = Column(String(50))
 
     recipe = relationship("Recipe", back_populates="ingredients")
-    store_item = relationship("StoreItem", back_populates="recipe_ingredients")
 
 # Recipe Table 
 # how will we track the filters from the api if we're statically storing recipes in here 
@@ -149,3 +149,15 @@ class PantryImpactLog(Base):
     counted_as_saved = Column(Boolean, nullable=False)
 
     user = relationship("User", back_populates="pantry_impact_logs")
+
+
+# Cooked Recipes Log - tracks when users cook recipes
+class CookedRecipeLog(Base):
+    __tablename__ = "cooked_recipe_log"
+
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, ForeignKey("user.user_id"), nullable=False)
+    recipe_id = Column(Integer, nullable=False)
+    cooked_date = Column(Date, nullable=False)
+
+    user = relationship("User", back_populates="cooked_recipes")

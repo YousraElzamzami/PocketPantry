@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   View,
   Text,
@@ -8,9 +8,9 @@ import {
   StyleSheet,
   Alert,
 } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useRouter } from 'expo-router';
 import { useAuth } from '../src/contexts/AuthContext';
-const router = useRouter();
 import {
   User,
   Bell,
@@ -32,10 +32,29 @@ import {
   ShoppingBag,
 } from 'lucide-react-native';
 import BottomNav from '../src/components/BottomNav';
+import { API_URL } from '../src/services/api';
 
 export default function ProfileScreen() {
   const { user, logout } = useAuth();
   const router = useRouter();
+  const [stats, setStats] = useState({ items_saved: 0, recipes_tried: 0, waste_reduced: 0 });
+
+  useEffect(() => {
+    fetchUserStats();
+  }, [user]);
+
+  const fetchUserStats = async () => {
+    if (!user?.user_id) return;
+    try {
+      const response = await fetch(`${API_URL}/pantry/stats/${user.user_id}`);
+      if (response.ok) {
+        const data = await response.json();
+        setStats(data);
+      }
+    } catch (err) {
+      console.error('Error fetching user stats:', err);
+    }
+  };
 
   const handleLogout = async () => {
     Alert.alert(
@@ -111,17 +130,17 @@ export default function ProfileScreen() {
         {/* Stats Section */}
         <View style={styles.statsContainer}>
           <View style={styles.statBox}>
-            <Text style={styles.statNumber}>0</Text>
+            <Text style={styles.statNumber}>{stats.items_saved}</Text>
             <Text style={styles.statLabel}>Items Saved</Text>
           </View>
           <View style={styles.statDivider} />
           <View style={styles.statBox}>
-            <Text style={styles.statNumber}>0</Text>
+            <Text style={styles.statNumber}>{stats.recipes_tried}</Text>
             <Text style={styles.statLabel}>Recipes Tried</Text>
           </View>
           <View style={styles.statDivider} />
           <View style={styles.statBox}>
-            <Text style={styles.statNumber}>0</Text>
+            <Text style={styles.statNumber}>{stats.waste_reduced}</Text>
             <Text style={styles.statLabel}>Waste Reduced</Text>
           </View>
         </View>
