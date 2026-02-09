@@ -38,7 +38,7 @@ import { API_URL } from '../src/services/api';
 export default function ProfileScreen() {
   const { user, logout } = useAuth();
   const router = useRouter();
-  const [stats, setStats] = useState({ items_saved: 0, recipes_tried: 0, waste_reduced: 0, member_since: null as string | null });
+  const [stats, setStats] = useState({ items_saved: 0, recipes_tried: 0, waste_reduced: 0 });
 
   useEffect(() => {
     fetchUserStats();
