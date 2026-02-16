@@ -10,7 +10,7 @@ import {
   StyleSheet,
   Platform,
 } from 'react-native';
-import { Bell, ChefHat, MapPin } from 'lucide-react-native';
+import { Bell, ChefHat, MapPin, FileText } from 'lucide-react-native';
 import { useAuth } from '../src/contexts/AuthContext';
 import { useRouter } from 'expo-router';
 
@@ -382,6 +382,26 @@ export default function HomeScreen() {
           <MapPin color="#0284C7" size={20} style={{marginRight: 8}} />
           <Text style={{color: '#0284C7', fontWeight: 'bold', fontSize: 16}}>
             Find Nearby Food Banks
+          </Text>
+        </TouchableOpacity>
+
+        <TouchableOpacity 
+          style={{
+            flexDirection: 'row', 
+            alignItems: 'center', 
+            justifyContent: 'center',
+            backgroundColor: '#DCFCE7', // Light Green background
+            padding: 12, 
+            borderRadius: 12, 
+            marginBottom: 20,
+            borderWidth: 1,
+            borderColor: '#86EFAC'
+          }}
+          onPress={() => router.push('/receipts' as any)} // Cast to any to avoid TS route check for new file
+        >
+          <FileText color="#059669" size={20} style={{marginRight: 8}} />
+          <Text style={{color: '#059669', fontWeight: 'bold', fontSize: 16}}>
+            Scan Receipt (Beta)
           </Text>
         </TouchableOpacity>
 
