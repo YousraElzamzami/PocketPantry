@@ -4,10 +4,11 @@ models.py : Defines ORM models (tables) for PocketPantry using SQLAlchemy.
 - Each class maps directly to a table in the AWS RDS PostgreSQL database.
 
 """
-from sqlalchemy import Column, Integer, String, Date, Float, ForeignKey, Text, Boolean
+from sqlalchemy import Column, Integer, String, Date, Float, ForeignKey, Text, Boolean, DateTime, UniqueConstraint, func
 from sqlalchemy.orm import relationship
 from sqlalchemy.dialects.postgresql import JSONB
 from .rds_db import Base
+
 
 
 # User Table 
@@ -149,3 +150,14 @@ class PantryImpactLog(Base):
     counted_as_saved = Column(Boolean, nullable=False)
 
     user = relationship("User", back_populates="pantry_impact_logs")
+
+#creating recipe history table to store recommendations based on previously cooked recipes 
+class CookedRecipeEvent(Base):
+    __tablename__ = "cooked_recipe_event"
+    id = Column(Integer, primary_key=True)
+    user_id = Column(Integer, ForeignKey("user.user_id"), nullable=False)
+    recipe_id = Column(Integer, ForeignKey("recipe.recipe_id"), nullable=False)
+    cooked_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
+    
+    user = relationship("User", back_populates="cooked_recipe_events")
+    recipe = relationship("Recipe", back_populates="cooked_events")
