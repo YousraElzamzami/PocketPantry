@@ -2,6 +2,8 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 from sqlalchemy import desc, func
 import logging
+from pocketPantryAlgs.historyRecommender import recommend_from_cook_history
+
 
 from db import models
 from app.dependencies import get_db
@@ -13,6 +15,7 @@ router = APIRouter(
     tags=["recipe_history"]
 )
 
+
 @router.get("/{user_id}")
 def get_recipe_history(
     user_id: int,
@@ -20,10 +23,7 @@ def get_recipe_history(
     offset: int = Query(0, ge=0),
     db: Session = Depends(get_db)
 ):
-    """
-    Returns the user's cooked recipe history, newest first.
-    Cook events are written elsewhere (your cook endpoint).
-    """
+    # Pull events newest -> oldest
     events = (
         db.query(models.CookedRecipeEvent)
         .filter(models.CookedRecipeEvent.user_id == user_id)
@@ -39,14 +39,25 @@ def get_recipe_history(
         .scalar()
     )
 
-    history = []
+    # Return "cards"
+    cards = []
     for e in events:
-        r = e.recipe  # uses relationship CookedRecipeEvent.recipe
-        history.append({
+        r = e.recipe  # should exist because FK to recipe.recipe_id
+        if not r:
+            # If somehow missing, still return something usable
+            cards.append({
+                "event_id": e.id,
+                "cooked_at": e.cooked_at,
+                "recipe": {
+                    "id": e.recipe_id
+                }
+            })
+            continue
+
+        cards.append({
             "event_id": e.id,
-            "recipe_id": e.recipe_id,
             "cooked_at": e.cooked_at,
-            "recipe": None if not r else {
+            "recipe": {
                 "id": r.recipe_id,
                 "title": r.title,
                 "image": r.image,
@@ -60,7 +71,7 @@ def get_recipe_history(
         "total": total,
         "limit": limit,
         "offset": offset,
-        "history": history
+        "cards": cards
     }
 
 
@@ -117,100 +128,32 @@ def get_cooked_counts(
         "cooked_counts": cooked_counts
     }
 
-
 @router.get("/{user_id}/recommendations")
-def recommend_from_history(
+def history_recommendations(
     user_id: int,
     limit: int = Query(10, ge=1, le=50),
     lookback: int = Query(20, ge=1, le=200),
     db: Session = Depends(get_db)
 ):
-    """
-    Starter recommendation approach (history-based):
-    - Use user's recent cooked recipes (lookback)
-    - Recommend other stored recipes that share ingredients (RecipeIngredients overlap)
-    - Exclude recipes already cooked
-    """
-    recent = (
-        db.query(models.CookedRecipeEvent.recipe_id)
-        .filter(models.CookedRecipeEvent.user_id == user_id)
-        .order_by(desc(models.CookedRecipeEvent.cooked_at))
-        .limit(lookback)
-        .all()
-    )
-    cooked_recipe_ids = [row[0] for row in recent]
-
-    if not cooked_recipe_ids:
-        return {
-            "user_id": user_id,
-            "recommendations": [],
-            "message": "No cooked history yet."
-        }
-
-    cooked_set = set(cooked_recipe_ids)
-
-    # Extract ingredient item_ids from cooked recipes
-    cooked_item_ids = (
-        db.query(models.RecipeIngredients.item_id)
-        .filter(models.RecipeIngredients.recipe_id.in_(cooked_set))
-        .distinct()
-        .all()
-    )
-    cooked_item_ids = [row[0] for row in cooked_item_ids]
-
-    if not cooked_item_ids:
-        return {
-            "user_id": user_id,
-            "recommendations": [],
-            "message": "Cooked recipes have no RecipeIngredients rows yet (ingredient mapping not populated)."
-        }
-
-    # Find candidates with overlap
-    candidate_rows = (
-        db.query(
-            models.RecipeIngredients.recipe_id.label("recipe_id"),
-            func.count(models.RecipeIngredients.item_id).label("overlap_count"),
-        )
-        .filter(models.RecipeIngredients.item_id.in_(cooked_item_ids))
-        .group_by(models.RecipeIngredients.recipe_id)
-        .order_by(desc("overlap_count"))
-        .all()
-    )
-
-    rec_ids = []
-    for row in candidate_rows:
-        rid = row.recipe_id
-        if rid in cooked_set:
-            continue
-        rec_ids.append(rid)
-        if len(rec_ids) >= limit:
-            break
+    rec_ids = recommend_from_cook_history(db=db, user_id=user_id, limit=limit, lookback=lookback)
 
     if not rec_ids:
-        return {
-            "user_id": user_id,
-            "recommendations": [],
-            "message": "No new similar recipes found among stored recipes."
-        }
-
-    rec_recipes = db.query(models.Recipe).filter(models.Recipe.recipe_id.in_(rec_ids)).all()
-    rec_map = {r.recipe_id: r for r in rec_recipes}
-
-    recommendations = []
-    for rid in rec_ids:
-        r = rec_map.get(rid)
-        if not r:
-            continue
-        recommendations.append({
-            "id": r.recipe_id,
-            "title": r.title,
-            "image": r.image,
-            "ready_in_minutes": r.ready_in_minutes,
-            "servings": r.servings
-        })
+        return {"user_id": user_id, "recommendations": [], "message": "No recommendations yet."}
+    
+    recipes = db.query(models.Recipe).filter(models.Recipe.recipe_id.in_(rec_ids)).all()
+    recipe_map = {r.recipe_id: r for r in recipes}
 
     return {
         "user_id": user_id,
-        "based_on_recent_cooked": list(cooked_set),
-        "recommendations": recommendations
+        "recommendations": [
+            {
+                "id": rid,
+                "title": recipe_map[rid].title,
+                "image": recipe_map[rid].image,
+                "ready_in_minutes": recipe_map[rid].ready_in_minutes,
+                "servings": recipe_map[rid].servings,
+            }
+            for rid in rec_ids
+            if rid in recipe_map
+        ],
     }
