@@ -1,15 +1,30 @@
 # Source: https://www.youtube.com/watch?v=qfWpPEgea2A
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Depends
+from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from pydantic import BaseModel
 from datetime import date, timedelta
 from google import genai
 from dotenv import load_dotenv
+from sqlalchemy.orm import Session
 import json
 import os
+
+from db.rds_db import SessionLocal
+from db import models
+from app.routers.auth_helpers import decode_token
 
 load_dotenv("backend/.env")
 
 router = APIRouter(prefix="/pantry/expiration", tags=["expiration"])
+bearer = HTTPBearer(auto_error=True)
+
+
+def get_db():
+    db = SessionLocal()
+    try:
+        yield db
+    finally:
+        db.close()
 
 
 class ExpirationRecommendRequest(BaseModel):
@@ -18,10 +33,27 @@ class ExpirationRecommendRequest(BaseModel):
 
 
 @router.post("/recommend")
-def recommend(req: ExpirationRecommendRequest):
+def recommend(
+    req: ExpirationRecommendRequest,
+    db: Session = Depends(get_db),
+    credentials: HTTPAuthorizationCredentials = Depends(bearer),
+):
     print("[expiration] Request received")
     print(f"Item name: {req.name}")
     print(f"Category hint: {req.category}")
+
+    # who is asking
+    token_data = decode_token(credentials.credentials)
+    user_id = token_data.user_id
+
+    user = db.query(models.User).filter(models.User.user_id == user_id).first()
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+
+    # don't call Gemini (also turns off spinner/info on the user)
+    if not user.ai_enabled:
+        print(f"[expiration] AI disabled for user_id={user_id}. Skipping Gemini.")
+        return {"source": "disabled", "suggested_date": None}
 
     # basic env check
     api_key_present = bool(os.getenv("GEMINI_API_KEY"))
@@ -30,7 +62,7 @@ def recommend(req: ExpirationRecommendRequest):
     if not api_key_present:
         raise HTTPException(status_code=500, detail="Missing GEMINI_API_KEY")
 
-    # initializing the client 
+    # initializing the client
     print("Initializing Gemini client...")
     client = genai.Client()
 
