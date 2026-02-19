@@ -34,6 +34,7 @@ class DietaryRestriction(Base):
     user_id = Column(Integer, ForeignKey("user.user_id"), primary_key = True, nullable=False)
     diet_type = Column(Text, nullable=True)  # Comma-separated
     allergy_type = Column(Text, nullable=True)  # Comma-separated
+    favorite_cuisines = Column(Text, nullable=True)  # Comma-separated
     favorite_ingredients = Column(Text, nullable=True)  # Comma-separated
     disliked_ingredients = Column(Text, nullable=True)  # Comma-separated
     max_calories = Column(Integer, nullable=True)

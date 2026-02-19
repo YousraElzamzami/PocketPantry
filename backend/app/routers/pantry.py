@@ -314,18 +314,17 @@ def update_pantry_item(pantry_item_id: int, request: PantryUpdateRequest, backgr
     db.commit()
     db.refresh(item)
 
-    background_task.add_task(update_recipe_scores_background_task, item.user_id)
+    #background_task.add_task(update_recipe_scores_background_task, item.user_id)
 
     return {"status": "updated", "id": pantry_item_id}
 
 @router.get("/validate/{query}")
-def validate_item(query: str):
+def validate_item(query: str, db: Session = Depends(get_db)):
     normalized = query.strip().lower()
 
     # 1. Check StoreItem first
     store_items = (
-        SessionLocal()
-        .query(models.StoreItem)
+        db.query(models.StoreItem)
         .filter(models.StoreItem.item_name.ilike(f"%{normalized}%"))
         .limit(5)
         .all()

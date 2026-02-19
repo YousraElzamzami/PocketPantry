@@ -101,7 +101,7 @@ export default function PrefForm() {
   const [currentCuisine, setCurrentCuisine] = useState('');
   const [showCuisineDropdown, setShowCuisineDropdown] = useState(false);
   const [nutritionalLimits, setNutritionalLimits] = useState({
-    minCalories: '',
+    maxCalories: '',
     minFat: '',
     minCarbs: '',
     minProtein: '',
@@ -129,10 +129,11 @@ export default function PrefForm() {
           if (prefs) {
             setSelectedDiets(prefs.dietary_restrictions || []);
             setSelectedAllergies(prefs.allergies || []);
+            setSelectedCuisines(prefs.favorite_cuisines || []);
             setFavoriteIngredients(prefs.favorite_ingredients || []);
             setDislikedIngredients(prefs.disliked_ingredients || []);
             setNutritionalLimits({
-              minCalories: prefs.min_calories?.toString() || '',
+              maxCalories: prefs.max_calories?.toString() || '',
               minFat: prefs.min_fat?.toString() || '',
               minCarbs: prefs.min_carbs?.toString() || '',
               minProtein: prefs.min_protein?.toString() || '',
@@ -262,10 +263,10 @@ export default function PrefForm() {
           user_id: parseInt(actualUserId),
           dietary_restrictions: selectedDiets,
           allergies: selectedAllergies,
-          //favorite_cuisine: selectedCuisines,
+          favorite_cuisines: selectedCuisines,
           favorite_ingredients: favoriteIngredients,
           disliked_ingredients: dislikedIngredients,
-          min_calories: nutritionalLimits.minCalories ? parseInt(nutritionalLimits.minCalories) : null,
+          max_calories: nutritionalLimits.maxCalories ? parseInt(nutritionalLimits.maxCalories) : null,
           min_fat: nutritionalLimits.minFat ? parseInt(nutritionalLimits.minFat) : null,
           min_carbs: nutritionalLimits.minCarbs ? parseInt(nutritionalLimits.minCarbs) : null,
           min_protein: nutritionalLimits.minProtein ? parseInt(nutritionalLimits.minProtein) : null,
@@ -503,8 +504,8 @@ export default function PrefForm() {
               <TextInput
                 style={styles.input}
                 placeholder="e.g., 500"
-                value={nutritionalLimits.minCalories}
-                onChangeText={(text) => updateNutritionalLimit('minCalories', text)}
+                value={nutritionalLimits.maxCalories}
+                onChangeText={(text) => updateNutritionalLimit('maxCalories', text)}
                 keyboardType="numeric"
               />
             </View>

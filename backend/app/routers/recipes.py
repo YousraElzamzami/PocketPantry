@@ -125,6 +125,13 @@ async def get_personalized_recipes(user_id: int,  db: Session = Depends(get_db))
             params["intolerances"] = ','.join(allergies)
             logger.info(f"Using intolerances filter: {params['intolerances']}")
     
+    # Add cuisine filter if specified
+    if user_prefs.favorite_cuisines:
+        cuisines = [c.strip() for c in user_prefs.favorite_cuisines.split(',') if c.strip().lower() != 'none']
+        if cuisines:
+            params["cuisine"] = ','.join(cuisines)
+            logger.info(f"Using cuisine filter: {params['cuisine']}")
+    
     # Add disliked ingredients if specified
     if user_prefs.disliked_ingredients:
         params["excludeIngredients"] = user_prefs.disliked_ingredients
@@ -302,8 +309,8 @@ async def get_recipe_information(
                     #if recipe_id in MOCK_RECIPE_DB:
                     #    return MOCK_RECIPE_DB.get(recipe_id)
                 
-                logger.error(f"Spoonacular API error: {response.text}")
-                logger.info("🔄 Serving Default Mock Recipe (Banana Bread) as fallback")
+                #logger.error(f"Spoonacular API error: {response.text}")
+                #logger.info("🔄 Serving Default Mock Recipe (Banana Bread) as fallback")
                 #fallback_recipe = MOCK_RECIPE_DB[999005].copy()
                 #fallback_recipe['title'] = f"[Demo] {fallback_recipe['title']}" # Optional: mark as demo
                 #return fallback_recipe
