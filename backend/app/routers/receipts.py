@@ -42,8 +42,11 @@ async def parse_receipt(file: UploadFile = File(...), db: Session = Depends(get_
 
     # Read the image file bytes
     content = await file.read()
+    
+    #handle types "online vs not"
+    mime_type = file.content_type or "image/jpeg"
 
-    # Call Gemini 1.5 Flash (USED AI Here to come up with best prompt)
+    # Call Gemini Flash (USED AI Here to come up with best prompt)
     try:
         prompt = """
         Analyze this image of a grocery receipt. 
@@ -55,12 +58,12 @@ async def parse_receipt(file: UploadFile = File(...), db: Session = Depends(get_
 
     # The SDK allows passing bytes directly via types.Part
         response = client.models.generate_content(
-            model='gemini-1.5-flash',
+            model='gemini-2.5-flash',
             contents=[
                 types.Content(
                     parts=[
                         types.Part.from_text(text=prompt),
-                        types.Part.from_bytes(data=content, mime_type=file.content_type)
+                        types.Part.from_bytes(data=content, mime_type=mime_type)
                     ]
                 )
             ]
