@@ -10,6 +10,7 @@ import logging
 import sys
 from app.routers.pantry_expiration import router as pantry_expiration_router
 from app.routers import recipe_history
+from app.routers import user_settings
 
 
 logging.basicConfig(
@@ -51,6 +52,7 @@ app.include_router(favorites.router)
 app.include_router(grocery_list.router)
 #Pantry Recommendation System 
 app.include_router(pantry_expiration_router)
+app.include_router(user_settings.router)
 
 @app.get("/")
 def read_root():
