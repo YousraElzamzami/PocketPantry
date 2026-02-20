@@ -151,7 +151,7 @@ def add_to_pantry(request: PantryAddRequest, background_task: BackgroundTasks, d
         final_exp_date = dateutil.parser.parse(request.expiration_date).date()
     else:
         # Fallback to default logic
-        final_exp_date = date.today() + timedelta(days=store_item.shelf_life or 7)
+        final_exp_date = date.today() + timedelta(days= 7)
         
     #Link User and Item in PantryItem
     new_pantry_item = models.PantryItem(
@@ -314,17 +314,18 @@ def update_pantry_item(pantry_item_id: int, request: PantryUpdateRequest, backgr
     db.commit()
     db.refresh(item)
 
-    #background_task.add_task(update_recipe_scores_background_task, item.user_id)
+    background_task.add_task(update_recipe_scores_background_task, item.user_id)
 
     return {"status": "updated", "id": pantry_item_id}
 
 @router.get("/validate/{query}")
-def validate_item(query: str, db: Session = Depends(get_db)):
+def validate_item(query: str):
     normalized = query.strip().lower()
 
     # 1. Check StoreItem first
     store_items = (
-        db.query(models.StoreItem)
+        SessionLocal()
+        .query(models.StoreItem)
         .filter(models.StoreItem.item_name.ilike(f"%{normalized}%"))
         .limit(5)
         .all()
@@ -513,14 +514,10 @@ def get_user_stats(user_id: int, db: Session = Depends(get_db)):
         .count()
     )
     
-    user = db.query(models.User).filter(models.User.user_id == user_id).first()
-    member_since = user.created_at.isoformat() if user and user.created_at else None
-    
     return {
         "items_saved": pantry_count,
         "recipes_tried": recipes_tried,
-        "waste_reduced": waste_reduced,
-        "member_since": member_since
+        "waste_reduced": waste_reduced
     }
 
 
