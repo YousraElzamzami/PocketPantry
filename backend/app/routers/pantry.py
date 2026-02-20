@@ -139,7 +139,7 @@ def add_to_pantry(request: PantryAddRequest, background_task: BackgroundTasks, d
                 item_name=real_name,
                 spoonacular_id=spoon_id,
                 image_url=image,  # FIX: store ONLY filename
-                shelf_life=7  # can improve later using proper shelf life table
+                #shelf_life=7  # can improve later using proper shelf life table
             )
             print("inserting into database")
             db.add(store_item)
@@ -151,7 +151,7 @@ def add_to_pantry(request: PantryAddRequest, background_task: BackgroundTasks, d
         final_exp_date = dateutil.parser.parse(request.expiration_date).date()
     else:
         # Fallback to default logic
-        final_exp_date = date.today() + timedelta(days=store_item.shelf_life or 7)
+        final_exp_date = date.today() + timedelta(days= 7)
         
     #Link User and Item in PantryItem
     new_pantry_item = models.PantryItem(
@@ -295,7 +295,7 @@ def update_pantry_item(pantry_item_id: int, request: PantryUpdateRequest, backgr
                     item_name=real_name,
                     spoonacular_id=spoon_id,
                     image_url=image,
-                    shelf_life=7
+                    #shelf_life=7
                 )
                 db.add(store_item)
                 db.commit()
