@@ -403,6 +403,23 @@ def cook_recipe(recipeID: int, backgroundTask: BackgroundTasks, db: Session = De
         if pantry_item:
             item_name = pantry_item.store_item.item_name
             removed_items_names.append(item_name)
+            
+            # --- Start of integration with impact widget (Yousra)
+            # Has no effect on deletion, just logs any PantryItem deletion (manual delete, recipe-used) so the impact widget stays accurate
+            deleted_date = date.today()
+            exp = pantry_item.expiration_date 
+            counted_as_saved = bool(exp and deleted_date <= exp)
+            db.add(
+                models.PantryImpactLog(
+                    user_id=pantry_item.user_id,
+                    pantry_item_id=pantry_item.pantry_item_id,
+                    deleted_date=deleted_date,
+                    expiration_date=exp,
+                    counted_as_saved=counted_as_saved,
+                    )
+                )
+           # ---  End of Integration 
+           
             db.delete(pantry_item)
 
     db.commit()

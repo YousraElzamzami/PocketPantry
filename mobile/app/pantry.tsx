@@ -22,7 +22,8 @@ import { Swipeable } from 'react-native-gesture-handler';
 import { API_URL } from '../src/services/api';
 
 export default function PantryScreen() {
-    const { user } = useAuth();
+    const { user, token } = useAuth();
+    const [aiEnabled, setAiEnabled] = useState(true);
     const router = useRouter();
 
     const [pantry, setPantry] = useState([]);
@@ -32,6 +33,24 @@ export default function PantryScreen() {
     const [refreshing, setRefreshing] = useState(false);
     const [isModalVisible, setIsModalVisible] = useState(false);
     const [editingItem, setEditingItem] = useState(null);
+
+    useEffect(() => {
+        (async () => {
+            try {
+                if (!token) return;
+
+                const res = await fetch(`${API_URL}/user/settings/ai-expiration`, {
+                    headers: { Authorization: `Bearer ${token}` },
+                });
+
+                if (!res.ok) return;
+
+                const data = await res.json();
+                setAiEnabled(Boolean(data.ai_enabled));
+            } catch (e) { }
+        })();
+    }, [token]);
+
 
     const loadPantry = async () => {
         try {
@@ -274,6 +293,8 @@ export default function PantryScreen() {
                 visible={isModalVisible}
                 onClose={() => setIsModalVisible(false)}
                 onAddItem={handleAddItem}
+                aiEnabled={aiEnabled}
+                token={token}
             />
 
             <EditItemModal
