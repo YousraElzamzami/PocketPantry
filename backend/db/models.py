@@ -27,8 +27,7 @@ class User(Base):
     favorite_recipes = relationship("FavoriteRecipe", back_populates="user")
     grocery_list_items = relationship("GroceryListItem", back_populates="user")
     pantry_impact_logs = relationship("PantryImpactLog", back_populates="user")
-    cooked_recipes = relationship("CookedRecipeLog", back_populates="user")
-
+    cooked_recipe_events = relationship("CookedRecipeEvent", back_populates="user")
     
 
 class DietaryRestriction(Base):
@@ -97,6 +96,7 @@ class Recipe(Base):
     nutrition = Column(JSONB)
     
     ingredients = relationship("RecipeIngredients", back_populates="recipe")
+    cooked_recipe_events = relationship("CookedRecipeEvent", back_populates="recipe")
 
 # User Recipe Table - stores recommended recipes for each user
 class UserRecipe(Base):
@@ -162,5 +162,5 @@ class CookedRecipeEvent(Base):
     recipe_id = Column(Integer, ForeignKey("recipe.recipe_id"), nullable=False)
     cooked_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
     
-    user = relationship("User", back_populates="cooked_recipe_events")
-    recipe = relationship("Recipe", back_populates="cooked_events")
+    user = relationship("User", back_populates="cooked_recipe_events") # <--- FIXED
+    recipe = relationship("Recipe", back_populates="cooked_recipe_events") # <--- FIXED
