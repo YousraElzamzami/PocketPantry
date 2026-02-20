@@ -162,5 +162,5 @@ class CookedRecipeEvent(Base):
     recipe_id = Column(Integer, ForeignKey("recipe.recipe_id"), nullable=False)
     cooked_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
     
-    user = relationship("User", back_populates="cooked_recipe_events")
-    recipe = relationship("Recipe", back_populates="cooked_events")
+    user = relationship("User", back_populates="cooked_recipe_events") # <--- FIXED
+    recipe = relationship("Recipe", back_populates="cooked_recipe_events") # <--- FIXED
