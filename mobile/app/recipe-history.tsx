@@ -1,11 +1,11 @@
 /*
 create smth similar to the recipe card to display the info of
 previously cooked recipes in a list 
+shows a scrollable list of cooked recipe logs (title + cooked date + basic info).
+assumes backend endpoint returns:
+{ user_id, total, limit, offset, cards: [ { event_id, cooked_at, recipe: { id, title, image, ready_in_minutes, servings } } ] }
 */
-// app/recipe-history.tsx
-// Shows a scrollable list of cooked recipe logs (title + cooked date + basic info).
-// Assumes your backend endpoint returns:
-// { user_id, total, limit, offset, cards: [ { event_id, cooked_at, recipe: { id, title, image, ready_in_minutes, servings } } ] }
+
 
 import React, { useCallback, useEffect, useState } from 'react';
 import {
@@ -96,7 +96,7 @@ export default function RecipeHistoryScreen() {
 
   useFocusEffect(
     useCallback(() => {
-      // Reload when coming back (so newly cooked recipes show up)
+      // reload when coming back (so newly cooked recipes show up)
       loadHistory();
     }, [user?.user_id])
   );
@@ -127,7 +127,7 @@ export default function RecipeHistoryScreen() {
         </Text>
       </View>
 
-      {/* Error */}
+      {/* error */}
       {error && (
         <View style={styles.errorContainer}>
           <Text style={styles.errorText}>⚠️ {error}</Text>
