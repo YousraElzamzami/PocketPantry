@@ -196,7 +196,7 @@ export default function PantryScreen() {
                     style={{ marginBottom: 8 }}
                     contentContainerStyle={styles.filterRow}
                 >
-                    {['All', 'Dairy', 'Produce', 'Meat', 'Grains', 'Snacks', 'Beverages', 'Other'].map(cat => (
+                    {['Dairy', 'Produce', 'Meat', 'Seafood', 'Grains', 'Pantry Staples', 'Snacks', 'Beverages', 'Frozen', 'Other'].map(cat => (
                         <TouchableOpacity
                             key={cat}
                             style={[
