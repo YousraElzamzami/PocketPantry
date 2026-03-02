@@ -352,6 +352,8 @@ def validate_item(query: str):
 
     return {"results": []}
 
+
+# modify this to now insert the date and time and recipe_id of what the user cooked 
 @router.post("/cook/{recipeID}")
 def cook_recipe(recipeID: int, backgroundTask: BackgroundTasks, db: Session = Depends(get_db), credentials: HTTPAuthorizationCredentials = Depends(bearer)):
     token = credentials.credentials
@@ -421,6 +423,14 @@ def cook_recipe(recipeID: int, backgroundTask: BackgroundTasks, db: Session = De
            # ---  End of Integration 
            
             db.delete(pantry_item)
+
+    # insert cooked event row for recipe history feature 
+    cooked_event = models.CookedRecipeEvent(
+        user_id=userID,
+        recipe_id=recipeID,
+        cooked_at=date.now(),
+    )
+    db.add(cooked_event)
 
     db.commit()
 
