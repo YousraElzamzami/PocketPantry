@@ -9,6 +9,7 @@ from db import models
 import logging
 import sys
 from app.routers.pantry_expiration import router as pantry_expiration_router
+from app.routers import recipe_history
 from app.routers import user_settings
 
 
@@ -36,7 +37,7 @@ app.add_middleware(
 
 
 Base.metadata.create_all(bind=engine)
-
+app.include_router(recipe_history.router)
 app.include_router(users.router)
 app.include_router(auth.router)
 app.include_router(recipes.router)
