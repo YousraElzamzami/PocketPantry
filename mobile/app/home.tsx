@@ -10,7 +10,7 @@ import {
   StyleSheet,
   Platform,
 } from 'react-native';
-import { Bell, ChefHat, MapPin, FileText } from 'lucide-react-native';
+import { Bell, ChefHat, MapPin, FileText, History} from 'lucide-react-native';
 import { useAuth } from '../src/contexts/AuthContext';
 import { useRouter } from 'expo-router';
 
@@ -404,6 +404,27 @@ export default function HomeScreen() {
             Scan Receipt
           </Text>
         </TouchableOpacity>
+        
+
+        <TouchableOpacity 
+          style={{
+            flexDirection: 'row', 
+            alignItems: 'center', 
+            justifyContent: 'center',
+            backgroundColor: '#FEF3C7', // Light Amber background
+            padding: 12, 
+            borderRadius: 12, 
+            marginBottom: 20,
+            borderWidth: 1,
+            borderColor: '#FDE68A'
+          }}
+          onPress={() => router.push('/recipe-history' as any)} 
+        >
+          <History color="#D97706" size={20} style={{marginRight: 8}} />
+          <Text style={{color: '#D97706', fontWeight: 'bold', fontSize: 16}}>
+            Recipe History
+          </Text>
+        </TouchableOpacity>
 
         <ExpiringItemsList
           items={[...expiringItems]
@@ -445,6 +466,7 @@ export default function HomeScreen() {
         aiEnabled={user?.ai_enabled ?? true} 
         token={token || (user as any)?.access_token || (user as any)?.token || ""}
       />
+
     </SafeAreaView>
   );
 }
