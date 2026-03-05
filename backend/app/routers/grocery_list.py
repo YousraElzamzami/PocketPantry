@@ -146,6 +146,127 @@ def clear_grocery_list(
     
     return None
 
+@router.post("/buy")
+def buy_grocery_item(
+    payload: schemas.GroceryListItemCreate,
+    credentials: HTTPAuthorizationCredentials = Depends(bearer),
+    db: Session = Depends(get_db),
+):
+    """
+    Buy an item from grocery list - adds to pantry directly without fuzzy matching.
+    Used when user clicks 'buy' on a grocery list item (from recipe ingredients).
+    """
+    import os
+    import requests
+    from sqlalchemy import func
+    
+    token = credentials.credentials
+    token_data = decode_token(token)
+    user_id = token_data.user_id
+    
+    item_name = payload.item_name.strip()
+    normalized_name = item_name.lower()
+    spoonacular_id = payload.item_id  # From recipe's extended_ingredients "id"
+    
+    # 1. Try to find existing StoreItem by spoonacular_id FIRST (most reliable)
+    store_item = None
+    if spoonacular_id:
+        store_item = (
+            db.query(models.StoreItem)
+            .filter(models.StoreItem.spoonacular_id == spoonacular_id)
+            .first()
+        )
+    
+    # 2. If not found by spoonacular_id, try by exact name match
+    if not store_item:
+        store_item = (
+            db.query(models.StoreItem)
+            .filter(func.lower(models.StoreItem.item_name) == normalized_name)
+            .first()
+        )
+    
+    # 3. If still not found but we have spoonacular_id, create directly (trust the recipe data)
+    if not store_item and spoonacular_id:
+        # We have the ID from recipe's extended_ingredients - create StoreItem directly
+        store_item = models.StoreItem(
+            item_name=item_name,
+            spoonacular_id=spoonacular_id,
+            image_url="",  # Could fetch from Spoonacular later if needed
+        )
+        db.add(store_item)
+        db.commit()
+        db.refresh(store_item)
+    
+    # 4. If no spoonacular_id provided, search Spoonacular API as fallback
+    if not store_item:
+        SPOON_API_KEY = os.getenv("SPOONACULAR_API_KEY")
+        url = "https://api.spoonacular.com/food/ingredients/search"
+        params = {
+            "query": normalized_name,
+            "number": 1,
+            "apiKey": SPOON_API_KEY
+        }
+        
+        try:
+            spoon_res = requests.get(url, params=params)
+            data = spoon_res.json()
+        except Exception:
+            return {
+                "status": "error",
+                "message": f"Could not verify '{item_name}'. Please try again later."
+            }
+        
+        if not data.get("results"):
+            return {
+                "status": "not_found",
+                "message": f"'{item_name}' not found. Try a simpler name (e.g., 'parsley' instead of 'flat leaved parsley').",
+                "original_input": item_name
+            }
+        
+        result = data["results"][0]
+        spoon_id = result["id"]
+        spoon_name = result["name"]
+        image = result.get("image", "")
+        
+        # Check if spoonacular_id already exists
+        store_item = (
+            db.query(models.StoreItem)
+            .filter(models.StoreItem.spoonacular_id == spoon_id)
+            .first()
+        )
+        
+        if not store_item:
+            # Preserve original name if more specific than Spoonacular's
+            final_name = item_name if len(item_name) > len(spoon_name) else spoon_name
+            store_item = models.StoreItem(
+                item_name=final_name,
+                spoonacular_id=spoon_id,
+                image_url=image,
+            )
+            db.add(store_item)
+            db.commit()
+            db.refresh(store_item)
+    
+    # 4. Add to pantry (no fuzzy matching, direct add)
+    from datetime import timedelta
+    pantry_item = models.PantryItem(
+        user_id=user_id,
+        item_id=store_item.item_id,
+        date_added=date.today(),
+        expiration_date=date.today() + timedelta(days=7),
+        category=None
+    )
+    db.add(pantry_item)
+    db.commit()
+    db.refresh(pantry_item)
+    
+    return {
+        "status": "success",
+        "item": store_item.item_name,
+        "pantry_id": pantry_item.pantry_item_id
+    }
+
+
 @router.get("/search/{query}")
 def search_grocery_items(query: str, db: Session = Depends(get_db)):
     """Search store_item table for autocomplete suggestions, returns spoonacular_id as item_id"""

@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException, BackgroundTasks
 from sqlalchemy.orm import Session
 from pydantic import BaseModel
-from datetime import date, timedelta
+from datetime import date, timedelta, datetime
 import dateutil.parser
 from sqlalchemy import func, or_
 import os
@@ -362,10 +362,10 @@ def cook_recipe(recipeID: int, backgroundTask: BackgroundTasks, db: Session = De
     logger.info(f"Cooking Recipe {recipeID} for User {userID}")
     
     # Log this cooked recipe into the DB
-    cooked_log = models.CookedRecipeLog(
+    cooked_log = models.CookedRecipeEvent(
         user_id=userID,
         recipe_id=recipeID,
-        cooked_date=date.today()
+        cooked_at=datetime.now(),
     )
     db.add(cooked_log)
     
@@ -443,7 +443,7 @@ def cook_recipe(recipeID: int, backgroundTask: BackgroundTasks, db: Session = De
     cooked_event = models.CookedRecipeEvent(
         user_id=userID,
         recipe_id=recipeID,
-        cooked_at=date.now(),
+        cooked_at=datetime.now(),
     )
     db.add(cooked_event)
 
@@ -497,8 +497,8 @@ def get_user_stats(user_id: int, db: Session = Depends(get_db)):
     
     # Count recipes cooked (unique recipes)
     recipes_tried = (
-        db.query(models.CookedRecipeLog.recipe_id)
-        .filter(models.CookedRecipeLog.user_id == user_id)
+        db.query(models.CookedRecipeEvent.recipe_id)
+        .filter(models.CookedRecipeEvent.user_id == user_id)
         .distinct()
         .count()
     )

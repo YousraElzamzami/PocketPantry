@@ -194,18 +194,18 @@ export default function GroceryListScreen() {
       }
       
       const userData = JSON.parse(userDataStr);
-      console.log('Sending to pantry/add:', { user_id: userData.user_id, item_name: item.item_name });
+      console.log('Sending to grocery-list/buy:', { item_name: item.item_name, item_id: item.item_id });
 
-      // Add to pantry
-      const pantryRes = await fetch(`${API_URL}/pantry/add`, {
+      // Add to pantry via grocery-list/buy (bypasses fuzzy matching)
+      const pantryRes = await fetch(`${API_URL}/grocery-list/buy`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
           'Authorization': `Bearer ${token}`,
         },
         body: JSON.stringify({
-          user_id: userData.user_id,
           item_name: item.item_name,
+          item_id: item.item_id  // spoonacular_id
         }),
       });
 
@@ -221,11 +221,13 @@ export default function GroceryListScreen() {
         });
         console.log('Delete response status:', deleteRes.status);
         setItems(items.filter((i) => i.item_id !== item.item_id));
-        Alert.alert('Added!', `${item.item_name} moved to pantry.`);
-      } else if (responseData.status === 'ambiguous') {
-        Alert.alert('Similar item found', `Did you mean: ${responseData.matches.join(', ')}?`);
+        Alert.alert('Added!', `${responseData.item || item.item_name} moved to pantry.`);
+      } else if (responseData.status === 'not_found') {
+        Alert.alert('Item Not Found', responseData.message || `Could not find "${item.item_name}". Try a simpler name.`);
+      } else if (responseData.status === 'error') {
+        Alert.alert('Error', responseData.message || 'Something went wrong. Please try again.');
       } else {
-        Alert.alert('Error', responseData.detail || 'Could not add item to pantry.');
+        Alert.alert('Error', responseData.detail || responseData.message || 'Could not add item to pantry.');
       }
     } catch (err) {
       console.log('Buy item failed:', err);
