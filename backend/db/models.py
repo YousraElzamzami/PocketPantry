@@ -19,13 +19,7 @@ class User(Base):
     email = Column(String(255), unique=True, nullable=False)
     password_hash = Column(String(255), nullable=False) 
     created_at = Column(Date, nullable=True) 
-    
     ai_enabled = Column(Boolean, default=True, nullable=False)
-
-    created_at = Column(Date, nullable=True) 
-    ai_enabled = Column(Boolean, default=True, nullable=False)
-    created_at = Column(Date, nullable=True) 
-        ai_enabled = Column(Boolean, default=True, nullable=False)
 
     pantry_items = relationship("PantryItem", back_populates="user")
     recipe_scores = relationship("UserRecipeScores", back_populates="user")
@@ -167,5 +161,5 @@ class CookedRecipeEvent(Base):
     recipe_id = Column(Integer, ForeignKey("recipe.recipe_id"), nullable=False)
     cooked_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
     
-    user = relationship("User", back_populates="cooked_recipe_events") # <--- FIXED
-    recipe = relationship("Recipe", back_populates="cooked_recipe_events") # <--- FIXED
+    user = relationship("User", back_populates="cooked_recipe_events")
+    recipe = relationship("Recipe", back_populates="cooked_recipe_events") 
