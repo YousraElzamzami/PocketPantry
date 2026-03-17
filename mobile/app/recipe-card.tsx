@@ -177,13 +177,20 @@ export default function RecipeCardScreen() {
 
       // 2. Call the API with the Token in the Header
       // Note: We do NOT need to send a body. The backend reads the User ID from the token.
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 30000); // 30 second timeout
+      
       const response = await fetch(`${API_URL}/pantry/cook/${recipeId}`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
           'Authorization': `Bearer ${token}`
-        }
+        },
+        body: JSON.stringify({}),
+        signal: controller.signal
       });
+      
+      clearTimeout(timeoutId);
 
       const result = await response.json();
 
@@ -204,7 +211,11 @@ export default function RecipeCardScreen() {
 
     } catch (error: any) {
       console.error('Cook error:', error);
-      Alert.alert("Error", error.message || "Could not update pantry.");
+      if (error.name === 'AbortError') {
+        Alert.alert("Timeout", "The request took too long. Please try again.");
+      } else {
+        Alert.alert("Error", error.message || "Could not update pantry.");
+      }
     } finally {
       setIsCooking(false); // Stop the button spinner
     }
