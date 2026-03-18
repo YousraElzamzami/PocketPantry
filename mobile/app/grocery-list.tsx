@@ -8,11 +8,13 @@ import {
   SafeAreaView,
   ScrollView,
   Alert,
+  ActivityIndicator, // Yousra Integration
 } from 'react-native';
 import { useRouter, useFocusEffect } from 'expo-router';
 import { ChevronLeft, Plus, Trash2, ShoppingBag, Check, CheckCheck } from 'lucide-react-native';
 import { API_URL } from '../src/services/api';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { Modal, Button } from 'react-native';
 
 interface GroceryItem {
   item_id: number;
@@ -30,6 +32,14 @@ export default function GroceryListScreen() {
   const [suggestions, setSuggestions] = useState<{ name: string, item_id: number | null }[]>([]);
   const [showSuggestions, setShowSuggestions] = useState(false);
   const autofillTimeoutRef = useRef<any>(null);
+
+  // Yousra - Integration
+  const [buyingAll, setBuyingAll] = useState(false);
+  const [buyAllProgress, setBuyAllProgress] = useState({ done: 0, total: 0 });
+  const [buyAllSummary, setBuyAllSummary] = useState<null | {
+    added: string[];
+    failed: { name: string; reason: string }[];
+  }>(null);
 
   const loadGroceryList = async () => {
     try {
@@ -92,7 +102,7 @@ export default function GroceryListScreen() {
 
   const addItem = async () => {
     if (!newItem.trim()) return;
-    
+
     if (!selectedItemId) {
       Alert.alert('Select an item', 'Please select an item from the suggestions list.');
       return;
@@ -147,7 +157,8 @@ export default function GroceryListScreen() {
       });
 
       if (res.ok) {
-        setItems(items.filter((item) => item.item_id !== itemId));
+        // Yousra - Bug Fix
+        setItems(prev => prev.filter(i => i.item_id !== itemId));
       }
     } catch (err) {
       console.log('Delete failed:', err);
@@ -160,52 +171,88 @@ export default function GroceryListScreen() {
       'Are you sure you want to clear all items?',
       [
         { text: 'Cancel', style: 'cancel' },
-        { text: 'Clear', style: 'destructive', onPress: async () => {
-          try {
-            const token = await AsyncStorage.getItem('userToken');
-            if (!token) return;
+        {
+          text: 'Clear', style: 'destructive', onPress: async () => {
+            try {
+              const token = await AsyncStorage.getItem('userToken');
+              if (!token) return;
 
-            await fetch(`${API_URL}/grocery-list`, {
-              method: 'DELETE',
-              headers: {
-                'Authorization': `Bearer ${token}`,
-              },
-            });
-            setItems([]);
-          } catch (err) {
-            console.log('Clear failed:', err);
+              await fetch(`${API_URL}/grocery-list`, {
+                method: 'DELETE',
+                headers: {
+                  'Authorization': `Bearer ${token}`,
+                },
+              });
+              setItems([]);
+            } catch (err) {
+              console.log('Clear failed:', err);
+            }
           }
-        }},
+        },
       ]
     );
   };
 
-  const buyItem = async (item: GroceryItem) => {
-    try {
-      const token = await AsyncStorage.getItem('userToken');
-      const userDataStr = await AsyncStorage.getItem('user');
-      console.log('buyItem called for:', item.item_name);
-      console.log('token:', token ? 'exists' : 'missing');
-      console.log('userData:', userDataStr);
-      
-      if (!token || !userDataStr) {
-        console.log('Missing token or userData');
-        return;
-      }
-      
-      const userData = JSON.parse(userDataStr);
-      console.log('Sending to grocery-list/buy:', { item_name: item.item_name, item_id: item.item_id });
+  //Yousra Integration
+  const getSuggestedExpirationDate = async (itemName: string) => {
+    const token = await AsyncStorage.getItem('userToken');
+    if (!token) return null;
 
-      // Add to pantry via grocery-list/buy (bypasses fuzzy matching)
-      const pantryRes = await fetch(`${API_URL}/grocery-list/buy`, {
+    try {
+      const res = await fetch(`${API_URL}/pantry/expiration/recommend`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
           'Authorization': `Bearer ${token}`,
         },
         body: JSON.stringify({
+          name: itemName,
+          category: null,
+        }),
+      });
+
+      if (!res.ok) return null;
+
+      const data = await res.json();
+      return data?.suggested_date || null;
+    } catch (e) {
+      console.log('Expiration recommend failed:', e);
+      return null;
+    }
+  };
+
+  // Yousra Integration
+  const buyItem = async (item: GroceryItem, silent = false) => {
+    try {
+      const token = await AsyncStorage.getItem('userToken');
+      const userDataStr = await AsyncStorage.getItem('user');
+      console.log('buyItem called for:', item.item_name);
+      console.log('token:', token ? 'exists' : 'missing');
+      console.log('userData:', userDataStr);
+
+      if (!token || !userDataStr) {
+        console.log('Missing token or userData');
+        return;
+      }
+
+      //Yousra Integration
+      const userData = JSON.parse(userDataStr);
+      console.log('Sending to grocery-list/buy:', { item_name: item.item_name, item_id: item.item_id });
+
+      // Add to pantry
+      const suggestedDate = await getSuggestedExpirationDate(item.item_name);
+      const pantryRes = await fetch(`${API_URL}/pantry/add`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          user_id: userData.user_id,
           item_name: item.item_name,
-          item_id: item.item_id  // spoonacular_id
+          item_id: item.item_id, // spoonacular_id
+          expiration_date: suggestedDate, // Yousra Integration - if null should go to fall back of 7
+          category: 'Other',
         }),
       });
 
@@ -220,35 +267,123 @@ export default function GroceryListScreen() {
           headers: { 'Authorization': `Bearer ${token}` },
         });
         console.log('Delete response status:', deleteRes.status);
-        setItems(items.filter((i) => i.item_id !== item.item_id));
-        Alert.alert('Added!', `${responseData.item || item.item_name} moved to pantry.`);
-      } else if (responseData.status === 'not_found') {
-        Alert.alert('Item Not Found', responseData.message || `Could not find "${item.item_name}". Try a simpler name.`);
-      } else if (responseData.status === 'error') {
-        Alert.alert('Error', responseData.message || 'Something went wrong. Please try again.');
+        //Yousra - Bug Fix
+        if (deleteRes.ok) {
+          setItems(prev => prev.filter(i => i.item_id !== item.item_id));
+        }
+        // Yousra Integration
+        if (!silent) {
+          Alert.alert('Added!', `${item.item_name} moved to pantry.`);
+        }
+      } else if (responseData.status === 'ambiguous') {
+        if (!silent) {
+          Alert.alert('Similar item found', `Did you mean: ${responseData.matches.join(', ')}?`);
+        }
       } else {
-        Alert.alert('Error', responseData.detail || responseData.message || 'Could not add item to pantry.');
+        if (!silent) {
+          Alert.alert('Error', responseData.detail || 'Could not add item to pantry.');
+        }
       }
     } catch (err) {
       console.log('Buy item failed:', err);
-      Alert.alert('Error', 'Could not complete purchase.');
+      if (!silent) {
+        Alert.alert('Error', 'Could not complete purchase.');
+      }
     }
   };
 
+  const CONCURRENCY = 4;
+
+
+  // Yousra Integration Part 2 
+  const [showBuyAllModal, setShowBuyAllModal] = useState(false);
+  const [buyAllModalData, setBuyAllModalData] = useState<{
+    added: string[];
+    failed: { name: string; reason?: string; similar?: string[] }[];
+  } | null>(null);
+
+
   const buyAllItems = () => {
     if (items.length === 0) return;
-    Alert.alert(
-      'Buy All Items',
-      'Move all items to your pantry?',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        { text: 'Buy All', onPress: async () => {
-          for (const item of items) {
-            await buyItem(item);
-          }
-        }},
-      ]
-    );
+
+    Alert.alert('Buy All Items', 'Move all items to your pantry?', [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Buy All',
+        onPress: async () => {
+          // Yousra Integration
+          setBuyingAll(true);
+          setBuyAllSummary(null);
+          setBuyAllProgress({ done: 0, total: items.length });
+
+          // Yousra Integration
+          const added: string[] = [];
+          const failed: { name: string; reason?: string; similar?: string[] }[] = [];
+          // snapshot so it doesn't change mid-run
+          const queue = [...items];
+
+          // run CONCURRENCY workers
+          const workers = Array.from({ length: CONCURRENCY }, async () => {
+            while (queue.length) {
+              const next = queue.shift();
+              if (!next) return;
+
+
+              // Yousra Integration
+              try {
+                const token = await AsyncStorage.getItem('userToken');
+                const userDataStr = await AsyncStorage.getItem('user');
+                if (!token || !userDataStr) throw new Error('Missing auth');
+
+                const userData = JSON.parse(userDataStr);
+                const suggestedDate = await getSuggestedExpirationDate(next.item_name);
+
+                const res = await fetch(`${API_URL}/pantry/add`, {
+                  method: 'POST',
+                  headers: {
+                    'Content-Type': 'application/json',
+                    'Authorization': `Bearer ${token}`,
+                  },
+                  body: JSON.stringify({
+                    user_id: userData.user_id,
+                    item_name: next.item_name,
+                    item_id: next.item_id,
+                    expiration_date: suggestedDate,
+                    category: 'Other',
+                  }),
+                });
+
+                const data = await res.json();
+
+                if (data.status === 'success') {
+                  added.push(next.item_name);
+                  await fetch(`${API_URL}/grocery-list/${next.item_id}`, { method: 'DELETE', headers: { Authorization: `Bearer ${token}` } });
+                  setItems(prev => prev.filter(i => i.item_id !== next.item_id));
+                } else if (data.status === 'ambiguous') {
+                  failed.push({ name: next.item_name, reason: 'ambiguous', similar: data.matches });
+                } else {
+                  failed.push({ name: next.item_name, reason: data.detail || 'Unknown error' });
+                }
+              } catch (err: any) {
+                failed.push({ name: next.item_name, reason: err?.message || 'Unknown error' });
+              } finally {
+                setBuyAllProgress(prev => ({ ...prev, done: prev.done + 1 }));
+              }
+            }
+          });
+
+
+          await Promise.all(workers);
+          await loadGroceryList();
+
+          // Yousra Integration
+          setBuyingAll(false);
+          // Yousra Integration -  modal summary
+          setBuyAllModalData({ added, failed });
+          setShowBuyAllModal(true);
+        },
+      },
+    ]);
   };
 
   return (
@@ -261,10 +396,13 @@ export default function GroceryListScreen() {
         <Text style={styles.headerTitle}>Grocery List</Text>
         {items.length > 0 && (
           <View style={styles.headerActions}>
-            <TouchableOpacity onPress={buyAllItems}>
-              <Text style={styles.boughtAllHeaderText}>Bought All</Text>
+            <TouchableOpacity onPress={buyAllItems} disabled={buyingAll /* Yousra Integration */}>
+              <Text style={styles.boughtAllHeaderText}>
+                {buyingAll ? `Buying... ${buyAllProgress.done}/${buyAllProgress.total}` : 'Bought All'}
+                {/* Yousra Integration */}
+              </Text>
             </TouchableOpacity>
-            <TouchableOpacity onPress={clearAll}>
+            <TouchableOpacity onPress={clearAll} disabled={buyingAll /* Yousra Integration */}>
               <Text style={styles.clearText}>Clear</Text>
             </TouchableOpacity>
           </View>
@@ -273,6 +411,16 @@ export default function GroceryListScreen() {
       </View>
 
       <View style={styles.content}>
+        {/* Yousra Integration */}
+        {buyingAll && (
+          <View style={styles.buyAllLoadingRow}>
+            <ActivityIndicator />
+            <Text style={styles.buyAllLoadingText}>
+              Buying items... {buyAllProgress.done}/{buyAllProgress.total}
+            </Text>
+          </View>
+        )}
+
         {/* Add Item Input */}
         <View style={styles.addItemContainer}>
           <TextInput
@@ -283,6 +431,7 @@ export default function GroceryListScreen() {
             placeholderTextColor="#9CA3AF"
             onSubmitEditing={addItem}
             returnKeyType="done"
+            editable={!buyingAll /* Yousra Integration */}
           />
           {showSuggestions && suggestions.length > 0 && (
             <ScrollView style={styles.suggestionsContainer} nestedScrollEnabled>
@@ -299,13 +448,14 @@ export default function GroceryListScreen() {
                     setShowSuggestions(false);
                   }}
                   style={styles.suggestionItem}
+                  disabled={buyingAll /* Yousra Integration */}
                 >
                   <Text style={[styles.suggestionText, s.item_id === null && { color: '#9CA3AF' }]}>{s.name}</Text>
                 </TouchableOpacity>
               ))}
             </ScrollView>
           )}
-          <TouchableOpacity style={styles.addButton} onPress={addItem}>
+          <TouchableOpacity style={styles.addButton} onPress={addItem} disabled={buyingAll /* Yousra Integration */}>
             <Plus color="#FFFFFF" size={20} />
           </TouchableOpacity>
         </View>
@@ -325,10 +475,10 @@ export default function GroceryListScreen() {
               <View key={item.item_id} style={styles.itemCard}>
                 <Text style={styles.itemText}>{item.item_name}</Text>
                 <View style={styles.itemActions}>
-                  <TouchableOpacity onPress={() => buyItem(item)} style={styles.boughtButton}>
+                  <TouchableOpacity onPress={() => buyItem(item)} style={styles.boughtButton} disabled={buyingAll /* Yousra Integration */}>
                     <Check color="#10B981" size={18} />
                   </TouchableOpacity>
-                  <TouchableOpacity onPress={() => removeItem(item.item_id)}>
+                  <TouchableOpacity onPress={() => removeItem(item.item_id)} disabled={buyingAll /* Yousra Integration */}>
                     <Trash2 color="#EF4444" size={20} />
                   </TouchableOpacity>
                 </View>
@@ -336,6 +486,57 @@ export default function GroceryListScreen() {
             ))
           )}
         </ScrollView>
+
+
+
+        {showBuyAllModal && buyAllModalData && (
+          <Modal
+            transparent
+            animationType="slide"
+            visible={showBuyAllModal}
+            onRequestClose={() => setShowBuyAllModal(false)}
+          >
+            <View style={{
+              flex: 1,
+              backgroundColor: 'rgba(0,0,0,0.5)',
+              justifyContent: 'center',
+              alignItems: 'center',
+              padding: 20,
+            }}>
+              <View style={{
+                backgroundColor: '#fff',
+                borderRadius: 12,
+                padding: 20,
+                width: '100%',
+                maxHeight: '80%',
+              }}>
+                <Text style={{ fontSize: 18, fontWeight: '600', marginBottom: 12 }}>Buy All Summary</Text>
+
+                {buyAllModalData.added.length > 0 && (
+                  <>
+                    <Text style={{ fontWeight: '600' }}>Added:</Text>
+                    {buyAllModalData.added.map((name, i) => (
+                      <Text key={i}>• {name}</Text>
+                    ))}
+                  </>
+                )}
+
+                {buyAllModalData.failed.length > 0 && (
+                  <>
+                    <Text style={{ fontWeight: '600', marginTop: 12 }}>Failed:</Text>
+                    {buyAllModalData.failed.map((f, i) => (
+                      <Text key={i}>
+                        • {f.name} {f.reason ? `— ${f.reason}` : ''} {f.similar ? `(Similar: ${f.similar.join(', ')})` : ''}
+                      </Text>
+                    ))}
+                  </>
+                )}
+
+                <Button title="Close" onPress={() => setShowBuyAllModal(false)} />
+              </View>
+            </View>
+          </Modal>
+        )}
       </View>
     </SafeAreaView>
   );
@@ -382,6 +583,18 @@ const styles = StyleSheet.create({
   content: {
     flex: 1,
     padding: 20,
+  },
+  // Yousra Integration
+  buyAllLoadingRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    marginBottom: 12,
+  },
+  // Yousra Integration
+  buyAllLoadingText: {
+    fontSize: 14,
+    color: '#111827',
   },
   addItemContainer: {
     flexDirection: 'row',

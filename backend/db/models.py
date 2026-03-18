@@ -27,6 +27,7 @@ class User(Base):
     favorite_recipes = relationship("FavoriteRecipe", back_populates="user")
     grocery_list_items = relationship("GroceryListItem", back_populates="user")
     pantry_impact_logs = relationship("PantryImpactLog", back_populates="user")
+   # cooked_recipes = relationship("CookedRecipeLog", back_populates="user")
     cooked_recipe_events = relationship("CookedRecipeEvent", back_populates="user")
     
 
