@@ -120,3 +120,11 @@ async def parse_receipt(file: UploadFile = File(...), db: Session = Depends(get_
             })
 
     return results
+
+'''
+[
+  { "original_name": "Bananas", "suggested_name": "Bananas", "status": "exact" },
+  { "original_name": "Heinz Ketchup", "suggested_name": "Ketchup", "status": "match" },
+  { "original_name": "Dragonfruit", "suggested_name": "Dragonfruit", "status": "new" }
+]
+'''

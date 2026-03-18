@@ -46,7 +46,7 @@ let pantryCache: Item[] = [];
 
 export default function HomeScreen() {
   const router = useRouter();
-  const { user } = useAuth();
+  const { user, token } = useAuth() as any;
 
   // Pantry items for logged-in user
   const [expiringItems, setExpiringItems] = useState<Item[]>(pantryCache);
@@ -401,7 +401,7 @@ export default function HomeScreen() {
         >
           <FileText color="#059669" size={20} style={{marginRight: 8}} />
           <Text style={{color: '#059669', fontWeight: 'bold', fontSize: 16}}>
-            Scan Receipt (Beta)
+            Scan Receipt
           </Text>
         </TouchableOpacity>
 
@@ -442,6 +442,8 @@ export default function HomeScreen() {
         }}
         onAddItem={handleAddItem}
         initialValues={scannedData}
+        aiEnabled={user?.ai_enabled ?? true} 
+        token={token || (user as any)?.access_token || (user as any)?.token || ""}
       />
     </SafeAreaView>
   );
