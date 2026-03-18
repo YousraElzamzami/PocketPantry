@@ -28,9 +28,10 @@ class UserPreferences(BaseModel):
     user_id: Optional[int] = None
     dietary_restrictions: list[str] = []
     allergies: list[str] = []
+    favorite_cuisines: list[str] = []
     favorite_ingredients: list[str] = []
     disliked_ingredients: list[str] = []
-    min_calories: Optional[int] = None
+    max_calories: Optional[int] = None
     min_fat: Optional[int] = None
     min_carbs: Optional[int] = None
     min_protein: Optional[int] = None

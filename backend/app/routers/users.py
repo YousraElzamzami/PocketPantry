@@ -126,9 +126,10 @@ def save_user_preferences(preferences: UserPreferences, db: Session = Depends(ge
     print(f"User ID: {preferences.user_id}")
     print(f"Dietary Restrictions: {preferences.dietary_restrictions}")
     print(f"Allergies: {preferences.allergies}")
+    print(f"Favorite Cuisines: {preferences.favorite_cuisines}")
     print(f"Favorite Ingredients: {preferences.favorite_ingredients}")
     print(f"Disliked Ingredients: {preferences.disliked_ingredients}")
-    print(f"Min Calories: {preferences.min_calories}")
+    print(f"Max Calories: {preferences.max_calories}")
     print(f"Min Fat: {preferences.min_fat}g")
     print(f"Min Carbs: {preferences.min_carbs}g")
     print(f"Min Protein: {preferences.min_protein}g")
@@ -137,6 +138,7 @@ def save_user_preferences(preferences: UserPreferences, db: Session = Depends(ge
     # Convert arrays to comma-separated strings
     diets_str = ",".join(preferences.dietary_restrictions) if preferences.dietary_restrictions else None
     allergies_str = ",".join(preferences.allergies) if preferences.allergies else None
+    cuisines_str = ",".join(preferences.favorite_cuisines) if preferences.favorite_cuisines else None
     ingredients_str = ",".join(preferences.favorite_ingredients) if preferences.favorite_ingredients else None
     disliked_str = ",".join(preferences.disliked_ingredients) if preferences.disliked_ingredients else None
     
@@ -149,9 +151,10 @@ def save_user_preferences(preferences: UserPreferences, db: Session = Depends(ge
         # UPDATE existing preferences
         existing_prefs.diet_type = diets_str
         existing_prefs.allergy_type = allergies_str
+        existing_prefs.favorite_cuisines = cuisines_str
         existing_prefs.favorite_ingredients = ingredients_str
         existing_prefs.disliked_ingredients = disliked_str
-        existing_prefs.max_calories = preferences.min_calories
+        existing_prefs.max_calories = preferences.max_calories
         existing_prefs.min_fat = preferences.min_fat
         existing_prefs.min_carbs = preferences.min_carbs
         existing_prefs.min_protein = preferences.min_protein
@@ -169,9 +172,10 @@ def save_user_preferences(preferences: UserPreferences, db: Session = Depends(ge
             user_id=preferences.user_id,
             diet_type=diets_str,
             allergy_type=allergies_str,
+            favorite_cuisines=cuisines_str,
             favorite_ingredients=ingredients_str,
             disliked_ingredients=disliked_str,
-            max_calories=preferences.min_calories,
+            max_calories=preferences.max_calories,
             min_fat=preferences.min_fat,
             min_carbs=preferences.min_carbs,
             min_protein=preferences.min_protein
@@ -203,9 +207,10 @@ def get_user_preferences(
     return {
         "dietary_restrictions": prefs.diet_type.split(',') if prefs.diet_type else [],
         "allergies": prefs.allergy_type.split(',') if prefs.allergy_type else [],
+        "favorite_cuisines": prefs.favorite_cuisines.split(',') if prefs.favorite_cuisines else [],
         "favorite_ingredients": prefs.favorite_ingredients.split(',') if prefs.favorite_ingredients else [],
         "disliked_ingredients": prefs.disliked_ingredients.split(',') if prefs.disliked_ingredients else [],
-        "min_calories": prefs.max_calories,
+        "max_calories": prefs.max_calories,
         "min_fat": prefs.min_fat,
         "min_carbs": prefs.min_carbs,
         "min_protein": prefs.min_protein,

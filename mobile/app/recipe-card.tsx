@@ -12,7 +12,7 @@ import {
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { API_URL } from '../src/services/api';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { Heart } from 'lucide-react-native';
+import { Heart, Check, Plus, ShoppingCart } from 'lucide-react-native';
 
 interface RecipeDetail {
   id: number;
@@ -42,12 +42,15 @@ export default function RecipeCardScreen() {
   const recipeId = params.recipeId as string;
   const [isCooking, setIsCooking] = useState(false);
   const [isFavorite, setIsFavorite] = useState(false);
+  const [pantryIds, setPantryIds] = useState<Set<number>>(new Set());
+  const [groceryIds, setGroceryIds] = useState<Set<number>>(new Set());
   useEffect(() => {
     loadRecipeDetail();
   }, [recipeId]);
 
   useEffect(() => {
     checkIfFavorited();
+    checkPantryIngredients();
   }, [recipeId]);
 
   const checkIfFavorited = async () => {
@@ -62,6 +65,59 @@ export default function RecipeCardScreen() {
       setIsFavorite(data.is_favorited);
     } catch (err) {
       console.error('Error checking favorite status:', err);
+    }
+  };
+
+  const checkPantryIngredients = async () => {
+    const token = await AsyncStorage.getItem('userToken');
+    if (!token || !recipeId) return;
+
+    try {
+      const response = await fetch(`${API_URL}/pantry/check-ingredients/${recipeId}`, {
+        headers: { 'Authorization': `Bearer ${token}` }
+      });
+      const data = await response.json();
+      console.log('Pantry check response:', data);
+      setPantryIds(new Set(data.pantry_ids));
+      setGroceryIds(new Set(data.grocery_ids || []));
+    } catch (err) {
+      console.error('Error checking pantry ingredients:', err);
+    }
+  };
+
+  const addToGroceryList = async (ingredient: any) => {
+    const token = await AsyncStorage.getItem('userToken');
+    if (!token) {
+      Alert.alert('Error', 'Please log in to add items to your grocery list.');
+      return;
+    }
+
+    try {
+      const response = await fetch(`${API_URL}/grocery-list`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`
+        },
+        body: JSON.stringify({
+          item_id: ingredient.id,
+          item_name: ingredient.name || ingredient.original
+        })
+      });
+
+      if (response.ok) {
+        Alert.alert('Added!', `${ingredient.name || ingredient.original} added to grocery list.`);
+        // Update grocery IDs to show cart icon
+        if (ingredient.id) {
+          setGroceryIds(prev => new Set([...prev, ingredient.id]));
+        }
+      } else {
+        const errorData = await response.json();
+        Alert.alert('Error', errorData.detail || 'Could not add item.');
+      }
+    } catch (err) {
+      console.error('Error adding to grocery list:', err);
+      Alert.alert('Error', 'Could not add item to grocery list.');
     }
   };
 
@@ -121,13 +177,20 @@ export default function RecipeCardScreen() {
 
       // 2. Call the API with the Token in the Header
       // Note: We do NOT need to send a body. The backend reads the User ID from the token.
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 30000); // 30 second timeout
+      
       const response = await fetch(`${API_URL}/pantry/cook/${recipeId}`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
           'Authorization': `Bearer ${token}`
-        }
+        },
+        body: JSON.stringify({}),
+        signal: controller.signal
       });
+      
+      clearTimeout(timeoutId);
 
       const result = await response.json();
 
@@ -148,7 +211,11 @@ export default function RecipeCardScreen() {
 
     } catch (error: any) {
       console.error('Cook error:', error);
-      Alert.alert("Error", error.message || "Could not update pantry.");
+      if (error.name === 'AbortError') {
+        Alert.alert("Timeout", "The request took too long. Please try again.");
+      } else {
+        Alert.alert("Error", error.message || "Could not update pantry.");
+      }
     } finally {
       setIsCooking(false); // Stop the button spinner
     }
@@ -280,12 +347,37 @@ export default function RecipeCardScreen() {
           {recipe.extendedIngredients && recipe.extendedIngredients.length > 0 && (
             <View style={styles.section}>
               <Text style={styles.sectionTitle}>Ingredients</Text>
-              {recipe.extendedIngredients.map((ingredient: any, index: number) => (
-                <View key={index} style={styles.ingredientItem}>
-                  <Text style={styles.ingredientBullet}>•</Text>
-                  <Text style={styles.ingredientText}>{ingredient.original}</Text>
-                </View>
-              ))}
+              {recipe.extendedIngredients.map((ingredient: any, index: number) => {
+                const inPantry = ingredient.id && pantryIds.has(ingredient.id);
+                const inGrocery = ingredient.id && groceryIds.has(ingredient.id);
+                return (
+                  <View key={index} style={styles.ingredientItem}>
+                    {inPantry ? (
+                      <View style={styles.checkIcon}>
+                        <Check color="#4CAF50" size={18} />
+                      </View>
+                    ) : inGrocery ? (
+                      <View style={styles.cartIcon}>
+                        <ShoppingCart color="#2196F3" size={18} />
+                      </View>
+                    ) : (
+                      <TouchableOpacity
+                        style={styles.addIcon}
+                        onPress={() => addToGroceryList(ingredient)}
+                      >
+                        <Plus color="#FF9800" size={18} />
+                      </TouchableOpacity>
+                    )}
+                    <Text style={[
+                      styles.ingredientText,
+                      inPantry && styles.ingredientInPantry,
+                      inGrocery && !inPantry && styles.ingredientInGrocery
+                    ]}>
+                      {ingredient.original}
+                    </Text>
+                  </View>
+                );
+              })}
             </View>
           )}
 
@@ -466,6 +558,7 @@ const styles = StyleSheet.create({
   ingredientItem: {
     flexDirection: 'row',
     marginBottom: 8,
+    alignItems: 'center',
   },
   ingredientBullet: {
     fontSize: 16,
@@ -477,6 +570,35 @@ const styles = StyleSheet.create({
     fontSize: 15,
     color: '#333',
     flex: 1,
+  },
+  ingredientInPantry: {
+    color: '#4CAF50',
+  },
+  checkIcon: {
+    width: 24,
+    height: 24,
+    marginRight: 10,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  addIcon: {
+    width: 24,
+    height: 24,
+    marginRight: 10,
+    justifyContent: 'center',
+    alignItems: 'center',
+    backgroundColor: '#FFF3E0',
+    borderRadius: 12,
+  },
+  cartIcon: {
+    width: 24,
+    height: 24,
+    marginRight: 10,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  ingredientInGrocery: {
+    color: '#2196F3',
   },
   instructionStep: {
     flexDirection: 'row',

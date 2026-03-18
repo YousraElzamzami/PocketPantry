@@ -125,6 +125,13 @@ async def get_personalized_recipes(user_id: int,  db: Session = Depends(get_db))
             params["intolerances"] = ','.join(allergies)
             logger.info(f"Using intolerances filter: {params['intolerances']}")
     
+    # Add cuisine filter if specified
+    if user_prefs.favorite_cuisines:
+        cuisines = [c.strip() for c in user_prefs.favorite_cuisines.split(',') if c.strip().lower() != 'none']
+        if cuisines:
+            params["cuisine"] = ','.join(cuisines)
+            logger.info(f"Using cuisine filter: {params['cuisine']}")
+    
     # Add disliked ingredients if specified
     if user_prefs.disliked_ingredients:
         params["excludeIngredients"] = user_prefs.disliked_ingredients
@@ -302,8 +309,8 @@ async def get_recipe_information(
                     #if recipe_id in MOCK_RECIPE_DB:
                     #    return MOCK_RECIPE_DB.get(recipe_id)
                 
-                logger.error(f"Spoonacular API error: {response.text}")
-                logger.info("🔄 Serving Default Mock Recipe (Banana Bread) as fallback")
+                #logger.error(f"Spoonacular API error: {response.text}")
+                #logger.info("🔄 Serving Default Mock Recipe (Banana Bread) as fallback")
                 #fallback_recipe = MOCK_RECIPE_DB[999005].copy()
                 #fallback_recipe['title'] = f"[Demo] {fallback_recipe['title']}" # Optional: mark as demo
                 #return fallback_recipe
@@ -388,10 +395,13 @@ async def get_user_recipes_bulk(user_id: int, db: Session = Depends(get_db)):
     
     if not user_recipes:
         logger.warning(f"No recipes found for user {user_id}")
+        # Import mock data for new users
+        from .mockData import MOCK_RECIPE_DB
+        mock_recipes = list(MOCK_RECIPE_DB.values())
         return {
             "user_id": user_id,
-            "recipes": [],
-            "count": 0
+            "recipes": mock_recipes,
+            "count": len(mock_recipes)
         }
     
     # Log the actual UserRecipe objects
@@ -408,161 +418,120 @@ async def get_user_recipes_bulk(user_id: int, db: Session = Depends(get_db)):
             logger.info(f"Extracted recipe IDs from user {ur.user_id}: {ids}")
     
     logger.info(f"Total recipe IDs extracted: {recipe_ids}")
-    # Convert recipe IDs to strings for API call
-    recipe_ids_str = [str(id) for id in recipe_ids]
-    ids_param = ",".join(recipe_ids_str)
-    logger.info(f"Recipe IDs as string: {recipe_ids_str}")
     
-    logger.info(f"Fetching bulk recipe info for user {user_id}, recipe IDs: {ids_param}")
+    # First, check which recipes are already in the database
+    cached_recipes = []
+    missing_recipe_ids = []
     
-    try:
-        # Call Spoonacular informationBulk endpoint
-        async with httpx.AsyncClient(timeout=25.0) as client:
-            response = await client.get(
-                "https://api.spoonacular.com/recipes/informationBulk",
-                params={
-                    "ids": ids_param,
-                    "includeNutrition": "true",
-                    "apiKey": SPOONACULAR_API_KEY
-                }
-            )
-            
-            if response.status_code != 200:
-                logger.error(f"Spoonacular API error: {response.text}")
+    for rid in recipe_ids:
+        db_recipe = db.query(models.Recipe).filter(models.Recipe.recipe_id == rid).first()
+        if db_recipe and db_recipe.title:  # Make sure it has data
+            cached_recipes.append({
+                "id": db_recipe.recipe_id,
+                "title": db_recipe.title,
+                "image": db_recipe.image,
+                "servings": db_recipe.servings,
+                "readyInMinutes": db_recipe.ready_in_minutes,
+                "summary": db_recipe.summary,
+                "instructions": db_recipe.instructions,
+                "analyzedInstructions": db_recipe.analyzed_instructions,
+                "extendedIngredients": db_recipe.extended_ingredients,
+                "nutrition": db_recipe.nutrition
+            })
+            logger.info(f"Recipe {rid} found in database cache")
+        else:
+            missing_recipe_ids.append(rid)
+    
+    logger.info(f"Found {len(cached_recipes)} recipes in DB, {len(missing_recipe_ids)} need API fetch")
+    
+    # If all recipes are cached, skip API call entirely
+    if not missing_recipe_ids:
+        logger.info("All recipes found in database - skipping API call")
+        recipes = cached_recipes
+    else:
+        # Only fetch missing recipes from API
+        ids_param = ",".join(str(id) for id in missing_recipe_ids)
+        logger.info(f"Fetching {len(missing_recipe_ids)} recipes from API: {ids_param}")
+        
+        try:
+            async with httpx.AsyncClient(timeout=25.0) as client:
+                response = await client.get(
+                    "https://api.spoonacular.com/recipes/informationBulk",
+                    params={
+                        "ids": ids_param,
+                        "includeNutrition": "true",
+                        "apiKey": SPOONACULAR_API_KEY
+                    }
+                )
                 
-                # If API limit reached (402), return mock recipe data
-                if response.status_code == 402:
-                    logger.warning("⚠️  API limit reached - returning mock recipe details")
-                    recipes = [
-                        {
-                            "id": 999001,
-                            "title": "Grilled Chicken with Roasted Vegetables",
-                            "image": "https://spoonacular.com/recipeImages/999001-312x231.jpg",
-                            "servings": 4,
-                            "readyInMinutes": 45,
-                            "summary": "A healthy and delicious grilled chicken recipe with seasonal roasted vegetables.",
-                            "nutrition": {
-                                "nutrients": [
-                                    {"name": "Calories", "amount": 350, "unit": "kcal"},
-                                    {"name": "Fat", "amount": 12, "unit": "g"},
-                                    {"name": "Carbohydrates", "amount": 25, "unit": "g"},
-                                    {"name": "Protein", "amount": 35, "unit": "g"}
-                                ]
-                            }
-                        },
-                        {
-                            "id": 999002,
-                            "title": "Creamy Tomato Pasta",
-                            "image": "https://spoonacular.com/recipeImages/999002-312x231.jpg",
-                            "servings": 2,
-                            "readyInMinutes": 25,
-                            "summary": "Quick and easy pasta with a rich tomato cream sauce.",
-                            "nutrition": {
-                                "nutrients": [
-                                    {"name": "Calories", "amount": 450, "unit": "kcal"},
-                                    {"name": "Fat", "amount": 18, "unit": "g"},
-                                    {"name": "Carbohydrates", "amount": 55, "unit": "g"},
-                                    {"name": "Protein", "amount": 15, "unit": "g"}
-                                ]
-                            }
-                        },
-                        {
-                            "id": 999003,
-                            "title": "Asian Stir-Fry Bowl",
-                            "image": "https://spoonacular.com/recipeImages/999003-312x231.jpg",
-                            "servings": 3,
-                            "readyInMinutes": 30,
-                            "summary": "Colorful vegetable stir-fry with your choice of protein over rice.",
-                            "nutrition": {
-                                "nutrients": [
-                                    {"name": "Calories", "amount": 380, "unit": "kcal"},
-                                    {"name": "Fat", "amount": 10, "unit": "g"},
-                                    {"name": "Carbohydrates", "amount": 48, "unit": "g"},
-                                    {"name": "Protein", "amount": 22, "unit": "g"}
-                                ]
-                            }
-                        },
-                        {
-                            "id": 999004,
-                            "title": "Mediterranean Quinoa Salad",
-                            "image": "https://spoonacular.com/recipeImages/999004-312x231.jpg",
-                            "servings": 4,
-                            "readyInMinutes": 20,
-                            "summary": "Fresh and healthy quinoa salad with Mediterranean flavors.",
-                            "nutrition": {
-                                "nutrients": [
-                                    {"name": "Calories", "amount": 280, "unit": "kcal"},
-                                    {"name": "Fat", "amount": 8, "unit": "g"},
-                                    {"name": "Carbohydrates", "amount": 42, "unit": "g"},
-                                    {"name": "Protein", "amount": 12, "unit": "g"}
-                                ]
-                            }
-                        },
-                        {
-                            "id": 999005,
-                            "title": "Chocolate Chip Banana Bread",
-                            "image": "https://spoonacular.com/recipeImages/999005-312x231.jpg",
-                            "servings": 8,
-                            "readyInMinutes": 60,
-                            "summary": "Moist and delicious banana bread loaded with chocolate chips.",
-                            "nutrition": {
-                                "nutrients": [
-                                    {"name": "Calories", "amount": 320, "unit": "kcal"},
-                                    {"name": "Fat", "amount": 14, "unit": "g"},
-                                    {"name": "Carbohydrates", "amount": 45, "unit": "g"},
-                                    {"name": "Protein", "amount": 5, "unit": "g"}
-                                ]
-                            }
-                        }
-                    ]
+                if response.status_code != 200:
+                    logger.error(f"Spoonacular API error: {response.text}")
+                    
+                    if response.status_code == 402:
+                        logger.warning("⚠️  API limit reached - using cached recipes only")
+                        # Just use what we have cached
+                        recipes = cached_recipes
+                    else:
+                        # For other errors, still return cached recipes if we have any
+                        if cached_recipes:
+                            logger.warning(f"API error but returning {len(cached_recipes)} cached recipes")
+                            recipes = cached_recipes
+                        else:
+                            raise HTTPException(
+                                status_code=response.status_code,
+                                detail=f"Spoonacular API error: {response.text}"
+                            )
                 else:
-                    raise HTTPException(
-                        status_code=response.status_code,
-                        detail=f"Spoonacular API error: {response.text}"
-                    )
+                    api_recipes = response.json()
+                    logger.info(f"Retrieved {len(api_recipes)} recipes from API")
+                    
+                    # Save API recipes to database
+                    for recipe in api_recipes:
+                        try:
+                            save_recipe_to_db(recipe, db)
+                        except Exception as e:
+                            logger.error(f"Failed to save recipe {recipe.get('id')} to database: {e}")
+                    
+                    # Combine cached + API recipes
+                    recipes = cached_recipes + api_recipes
+                    
+        except httpx.TimeoutException:
+            logger.error("Timeout while calling Spoonacular API")
+            if cached_recipes:
+                logger.warning(f"Timeout but returning {len(cached_recipes)} cached recipes")
+                recipes = cached_recipes
             else:
-                recipes = response.json()
-                logger.info(f"Retrieved detailed info for {len(recipes)} recipes")
-            
-            # Save each recipe to the database
-            for recipe in recipes:
-                try:
-                    save_recipe_to_db(recipe, db)
-                except Exception as e:
-                    logger.error(f"Failed to save recipe {recipe.get('id')} to database: {e}")
-            
-            # Now adds scores to recipes
-            # Gets scores from user_recipe_scores table
-            recipe_scores_query = db.query(models.UserRecipeScores).filter(
-                models.UserRecipeScores.user_id == user_id,
-                models.UserRecipeScores.recipe_id.in_(recipe_ids)
-            ).all()
-            # Map of recipe_id -> score
-            score_map = {score.recipe_id: score.recipe_score for score in recipe_scores_query}
-            logger.info(f"Found scores for {len(score_map)} recipes")
-            # Add scores to recipes
-            for recipe in recipes:
-                recipe_id = recipe['id']
-                recipe['pantry_score'] = score_map.get(recipe_id, 0.0)  # Mena - Assuming 0 if no score, feel free to change
-            # Sort by score (highest score first)
-            recipes.sort(key=lambda r: r.get('pantry_score', 0), reverse=True)
-            logger.info(f"Everything works, now sorted by score")
-            
-            return {
-                "user_id": user_id,
-                "recipes": recipes,
-                "count": len(recipes)
-            }
-            
-    except httpx.TimeoutException:
-        logger.error("Timeout while calling Spoonacular API")
-        raise HTTPException(status_code=504, detail="External API timeout")
-    except httpx.RequestError as e:
-        logger.error(f"Request error: {str(e)}")
-        raise HTTPException(status_code=502, detail=f"Failed to connect to recipe API: {str(e)}")
-    except Exception as e:
-        logger.error(f"Unexpected error: {str(e)}")
-        raise HTTPException(status_code=500, detail=f"Internal server error: {str(e)}")
+                raise HTTPException(status_code=504, detail="External API timeout")
+        except httpx.RequestError as e:
+            logger.error(f"Request error: {str(e)}")
+            if cached_recipes:
+                logger.warning(f"Request error but returning {len(cached_recipes)} cached recipes")
+                recipes = cached_recipes
+            else:
+                raise HTTPException(status_code=502, detail=f"Failed to connect to recipe API: {str(e)}")
+    
+    # Now adds scores to recipes
+    # Gets scores from user_recipe_scores table
+    recipe_scores_query = db.query(models.UserRecipeScores).filter(
+        models.UserRecipeScores.user_id == user_id,
+        models.UserRecipeScores.recipe_id.in_(recipe_ids)
+    ).all()
+    # Map of recipe_id -> score
+    score_map = {score.recipe_id: score.recipe_score for score in recipe_scores_query}
+    logger.info(f"Found scores for {len(score_map)} recipes")
+    # Add scores to recipes
+    for recipe in recipes:
+        recipe_id = recipe['id']
+        recipe['pantry_score'] = score_map.get(recipe_id, 0.0)  # Mena - Assuming 0 if no score, feel free to change
+    # Sort by score (highest score first)
+    recipes.sort(key=lambda r: r.get('pantry_score', 0), reverse=True)
+    logger.info(f"Everything works, now sorted by score")
+    
+    return {
+        "user_id": user_id,
+        "recipes": recipes,
+        "count": len(recipes)
+    }
 
 
 #create a get scored recipes router to connect to the frontend 

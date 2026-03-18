@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   View,
   Text,
@@ -8,6 +8,7 @@ import {
   StyleSheet,
   Alert,
 } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useRouter } from 'expo-router';
 import { useAuth } from '../src/contexts/AuthContext';
 //const router = useRouter();
@@ -32,10 +33,29 @@ import {
   ShoppingBag,
 } from 'lucide-react-native';
 import BottomNav from '../src/components/BottomNav';
+import { API_URL } from '../src/services/api';
 
 export default function ProfileScreen() {
   const { user, logout } = useAuth();
   const router = useRouter();
+  const [stats, setStats] = useState({ items_saved: 0, recipes_tried: 0, waste_reduced: 0, member_since: null as string | null });
+
+  useEffect(() => {
+    fetchUserStats();
+  }, [user]);
+
+  const fetchUserStats = async () => {
+    if (!user?.user_id) return;
+    try {
+      const response = await fetch(`${API_URL}/pantry/stats/${user.user_id}`);
+      if (response.ok) {
+        const data = await response.json();
+        setStats(data);
+      }
+    } catch (err) {
+      console.error('Error fetching user stats:', err);
+    }
+  };
 
   const handleLogout = async () => {
     Alert.alert(
@@ -109,7 +129,11 @@ export default function ProfileScreen() {
             </View>
             <View style={styles.userDetailRow}>
               <Calendar color="#6B7280" size={16} />
-              <Text style={styles.userMemberSince}>Member since 2024</Text>
+              <Text style={styles.userMemberSince}>
+                {stats.member_since 
+                  ? `Member since ${new Date(stats.member_since).toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}`
+                  : 'Member since 2026'}
+              </Text>
             </View>
           </View>
         </View>
@@ -117,17 +141,17 @@ export default function ProfileScreen() {
         {/* Stats Section */}
         <View style={styles.statsContainer}>
           <View style={styles.statBox}>
-            <Text style={styles.statNumber}>0</Text>
+            <Text style={styles.statNumber}>{stats.items_saved}</Text>
             <Text style={styles.statLabel}>Items Saved</Text>
           </View>
           <View style={styles.statDivider} />
           <View style={styles.statBox}>
-            <Text style={styles.statNumber}>0</Text>
+            <Text style={styles.statNumber}>{stats.recipes_tried}</Text>
             <Text style={styles.statLabel}>Recipes Tried</Text>
           </View>
           <View style={styles.statDivider} />
           <View style={styles.statBox}>
-            <Text style={styles.statNumber}>0</Text>
+            <Text style={styles.statNumber}>{stats.waste_reduced}</Text>
             <Text style={styles.statLabel}>Waste Reduced</Text>
           </View>
         </View>

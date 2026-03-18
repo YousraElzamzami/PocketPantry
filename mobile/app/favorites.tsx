@@ -19,6 +19,7 @@ interface FavoriteRecipe {
   title: string;
   image?: string;
   readyInMinutes?: number;
+  servings?: number;
 }
 
 export default function FavoritesScreen() {
@@ -231,5 +232,9 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: '#6B7280',
     marginTop: 4,
+  },
+  recipeServings: {
+    fontSize: 13,
+    color: '#6B7280',
   },
 });

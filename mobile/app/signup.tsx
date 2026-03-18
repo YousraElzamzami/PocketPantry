@@ -31,17 +31,24 @@ export default function SignupScreen() {
       if (response.ok) {
         const data = await response.json();
         console.log("Signup success:", data);
-        
+        /*
         // Save user to context (no token yet - user needs to login after signup)
-        await setUser({
+         await setUser({
           user_id: data.user_id,
           username: data.username,
           email: data.email,
         });
-        
+
         Alert.alert("Success", `Welcome, ${data.username}! Let's set up your preferences.`);
         // Navigate to preferences form with user_id
         router.push(`/preferences?userId=${data.user_id}`);
+        */
+
+        Alert.alert(
+          "Account Created!",
+          "Please log in to continue setting up your preferences.",
+          [{ text: "OK", onPress: () => router.replace("/login") }]
+        );
       } else {
         const err = await response.json();
         Alert.alert("Error", err.detail || "Signup failed. Try again.");

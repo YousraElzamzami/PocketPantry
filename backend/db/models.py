@@ -19,6 +19,7 @@ class User(Base):
     username = Column(String(100), nullable=False)
     email = Column(String(255), unique=True, nullable=False)
     password_hash = Column(String(255), nullable=False) 
+    created_at = Column(Date, nullable=True) 
     ai_enabled = Column(Boolean, default=True, nullable=False)
 
     pantry_items = relationship("PantryItem", back_populates="user")
@@ -34,6 +35,7 @@ class DietaryRestriction(Base):
     user_id = Column(Integer, ForeignKey("user.user_id"), primary_key = True, nullable=False)
     diet_type = Column(Text, nullable=True)  # Comma-separated
     allergy_type = Column(Text, nullable=True)  # Comma-separated
+    favorite_cuisines = Column(Text, nullable=True)  # Comma-separated
     favorite_ingredients = Column(Text, nullable=True)  # Comma-separated
     disliked_ingredients = Column(Text, nullable=True)  # Comma-separated
     max_calories = Column(Integer, nullable=True)
@@ -66,18 +68,17 @@ class StoreItem(Base):
     image_url = Column(String(500))
 
     pantry_items = relationship("PantryItem", back_populates="store_item")
-    recipe_ingredients = relationship("RecipeIngredients", back_populates="store_item")
 
 # Recipe Ingredients Table 
 class RecipeIngredients(Base):
     __tablename__ = "recipe_ingredients"
     recipe_id = Column(Integer, ForeignKey("recipe.recipe_id"), primary_key=True)
-    item_id = Column(Integer, ForeignKey("store_item.item_id"), primary_key=True)
+    spoonacular_id = Column(Integer, primary_key=True)
+    ingredient_name = Column(String(255))
     req_quantity = Column(Float)
     measurement_unit = Column(String(50))
 
     recipe = relationship("Recipe", back_populates="ingredients")
-    store_item = relationship("StoreItem", back_populates="recipe_ingredients")
 
 # Recipe Table 
 # how will we track the filters from the api if we're statically storing recipes in here 
@@ -170,5 +171,5 @@ class CookedRecipeEvent(Base):
     recipe_id = Column(Integer, ForeignKey("recipe.recipe_id"), nullable=False)
     cooked_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
     
-    user = relationship("User", back_populates="cooked_recipe_events") # <--- FIXED
-    recipe = relationship("Recipe", back_populates="cooked_recipe_events") # <--- FIXED
+    user = relationship("User", back_populates="cooked_recipe_events")
+    recipe = relationship("Recipe", back_populates="cooked_recipe_events") 
