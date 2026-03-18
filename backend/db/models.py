@@ -10,6 +10,7 @@ from sqlalchemy.dialects.postgresql import JSONB
 from .rds_db import Base
 
 
+
 # User Table 
 class User(Base): 
     __tablename__ = "user"

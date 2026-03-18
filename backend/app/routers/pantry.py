@@ -150,8 +150,8 @@ def add_to_pantry(request: PantryAddRequest, background_task: BackgroundTasks, d
         # Use the date from the UI
         final_exp_date = dateutil.parser.parse(request.expiration_date).date()
     else:
-        # Fallback to default 7 days - TODO: maybe incoperate the AI expiration estimate here?
-        final_exp_date = date.today() + timedelta(days=7)
+        # Fallback to default logic
+        final_exp_date = date.today() + timedelta(days= 7)
         
     #Link User and Item in PantryItem
     new_pantry_item = models.PantryItem(
