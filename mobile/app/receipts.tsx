@@ -14,8 +14,9 @@ interface ReceiptItem {
 
 export default function ReceiptScreen() {
   const router = useRouter();
-  const { user } = useAuth();
+  const { user, token } = useAuth() as any; 
   const [loading, setLoading] = useState(false);
+  const [loadingText, setLoadingText] = useState('');
   const [items, setItems] = useState<ReceiptItem[]>([]);
   const [selectedImage, setSelectedImage] = useState<string | null>(null);
 
@@ -96,29 +97,81 @@ export default function ReceiptScreen() {
   // 4. Add Items to Pantry
   const handleAddAll = async () => {
     if (!user) return;
+    
+    if (loading) return;
+    // Safely get the auth token
+    const authToken = token || user?.token || "";
+    
+    setLoadingText("Preparing to save items...");
     setLoading(true);
 
     try {
-      // Create a promise for each item to add it to the pantry
-      const promises = items.map(item => 
-        fetch(`${API_URL}/pantry/add`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            user_id: user.user_id,
-            item_name: item.suggested_name || item.original_name, // Use the smart match if available
-            category: "Other", // Default, or you can add logic here
-            expiration_date: null // Let backend decide default (7 days)
-          })
-        })
-      );
+      let successCount = 0;
+      let count = 1;
 
-      await Promise.all(promises);
+      // Use a sequential loop instead of Promise.all to avoid overloading Gemini API
+      for (const item of items) {
+        const itemName = item.suggested_name || item.original_name;
+        let aiGuessedDate = null;
+
+        // Update UI so the user knows what's happening
+        setLoadingText(`Adding ${count} of ${items.length}:\nCalculating expiration for ${itemName}...`);
+
+        // STEP A: Ask AI Expiration Guesser
+        if (authToken) {
+            try {
+                const expRes = await fetch(`${API_URL}/pantry/expiration/recommend`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${authToken}`
+                    },
+                    body: JSON.stringify({ name: itemName, category: "Other" })
+                });
+
+                if (expRes.ok) {
+                    const expData = await expRes.json();
+                    if (expData.suggested_date) {
+                        aiGuessedDate = expData.suggested_date; 
+                        console.log(`✨ AI guessed ${aiGuessedDate} for ${itemName}`);
+                    }
+                }
+            } catch (aiError) {
+                console.log(`⚠️ AI Expiration failed for ${itemName}, using default.`);
+            }
+        }
+
+        // STEP B: Save to Database 
+        try {
+            const response = await fetch(`${API_URL}/pantry/add`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    user_id: user.user_id,
+                    item_name: itemName,
+                    category: "Other", 
+                    expiration_date: aiGuessedDate, // Passes the AI's date!
+                    force_create: true // Skips the ambiguous modal
+                })
+            });
+
+            const data = await response.json();
+            if (response.ok && data.status === "success") {
+                successCount++;
+            }
+        } catch (dbError) {
+            console.error(`Database save failed for ${itemName}:`, dbError);
+        }
+        
+        count++;
+      } // End of loop
       
-      Alert.alert("Success", `Added ${items.length} items to your pantry!`);
-      router.back(); // Go back home
+      Alert.alert("Success", `Added ${successCount} items to your pantry!`);
+      router.back(); 
+
     } catch (error) {
-      Alert.alert("Error", "Failed to add items.");
+      console.error("Bulk add fatal error:", error);
+      Alert.alert("Error", "Network connection failed.");
     } finally {
       setLoading(false);
     }
@@ -157,8 +210,8 @@ export default function ReceiptScreen() {
         {loading && (
             <View style={{marginTop: 20}}>
                 <ActivityIndicator size="large" color="#059669" />
-                <Text style={{textAlign: 'center', marginTop: 10, color: '#666'}}>
-                    Gemini is reading your receipt...
+                <Text style={{textAlign: 'center', marginTop: 10, color: '#666', fontWeight: '500'}}>
+                    {loadingText}
                 </Text>
             </View>
         )}

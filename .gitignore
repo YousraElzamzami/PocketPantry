@@ -35,3 +35,4 @@ dist/
 build/
 EOF
 mobile/src/services/api.js
+UI/android/.gradle/
