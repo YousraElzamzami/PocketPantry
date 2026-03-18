@@ -30,7 +30,6 @@ type ExpirationResp = {
   suggested_date?: string; // "YYYY-MM-DD"
 };
 
-
 export default function AddItemModal({
   visible,
   onClose,
@@ -42,10 +41,12 @@ export default function AddItemModal({
   const [itemName, setItemName] = useState('');
   const [itemCategory, setItemCategory] = useState('');
   const [expirationDate, setExpirationDate] = useState(new Date());
+  const [recommendedExpirationDate, setRecommendedExpirationDate] = useState<Date | null>(null);
   const [showDatePicker, setShowDatePicker] = useState(false);
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
 
-  const categories = ['Dairy', 'Produce', 'Meat', 'Grains', 'Snacks', 'Beverages', 'Other'];
+  //Categories changed - AI GENERATED ! 
+  const categories = ['Dairy', 'Produce', 'Meat', 'Seafood', 'Grains', 'Pantry Staples', 'Snacks', 'Beverages', 'Frozen', 'Other'];
 
   // autofill
   const [suggestions, setSuggestions] = useState<any[]>([]);
@@ -57,6 +58,7 @@ export default function AddItemModal({
   const recommendTimeoutRef = useRef<any>(null);
   const userTouchedExpirationRef = useRef(false);
   const lastRecommendKeyRef = useRef<string>('');
+  const recommendRequestIdRef = useRef(0);
 
   const resetForm = () => {
     if (autofillTimeoutRef.current) clearTimeout(autofillTimeoutRef.current);
@@ -65,11 +67,12 @@ export default function AddItemModal({
     setItemName('');
     setItemCategory('');
     setExpirationDate(new Date());
+    setRecommendedExpirationDate(null);
     setShowDatePicker(false);
-
 
     userTouchedExpirationRef.current = false;
     lastRecommendKeyRef.current = '';
+    recommendRequestIdRef.current = 0;
     setIsRecommendingExpiration(false);
 
     setSuggestions([]);
@@ -82,13 +85,13 @@ export default function AddItemModal({
     setTimeout(() => resetForm(), 0);
   };
 
-/*useEffect(() => {
-  console.log("[AddItemModal] aiEnabled prop =", aiEnabled);
-}, [aiEnabled]);
+  /*useEffect(() => {
+    console.log("[AddItemModal] aiEnabled prop =", aiEnabled);
+  }, [aiEnabled]);
 
-useEffect(() => {
-  console.log("[AddItemModal] visible =", visible);
-}, [visible]);*/
+  useEffect(() => {
+    console.log("[AddItemModal] visible =", visible);
+  }, [visible]);*/
 
   const handleClose = () => {
     if (!hasUnsavedChanges) {
@@ -138,17 +141,24 @@ useEffect(() => {
     }
   };
 
-  const fetchExpirationRecommendation = async (name: string, category: string) => {
+  const fetchExpirationRecommendation = async (name?: string, category?: string) => {
     if (!aiEnabled) return;
     if (!token) return;
 
-    const trimmed = name.trim();
-    if (trimmed.length < 2) return;
+    const safeName = (name ?? "").trim();
+    const safeCategory = (category ?? "");
+
+    if (safeName.length < 2) return;
+
+    console.log("[expiration] calling with", { name: safeName, category: safeCategory });
 
     if (userTouchedExpirationRef.current) return;
 
-    const key = `${trimmed.toLowerCase()}|${(category || "").toLowerCase()}`;
+    // cache key should be name-only so category changes don't trigger extra calls
+    const key = safeName.toLowerCase();
     if (key === lastRecommendKeyRef.current) return;
+
+    const requestId = ++recommendRequestIdRef.current;
 
     setIsRecommendingExpiration(true);
 
@@ -159,7 +169,7 @@ useEffect(() => {
           "Content-Type": "application/json",
           Authorization: `Bearer ${token}`,
         },
-        body: JSON.stringify({ name: trimmed, category: category || null }),
+        body: JSON.stringify({ name: safeName, category: safeCategory || null }),
       });
 
       if (!res.ok) {
@@ -168,6 +178,8 @@ useEffect(() => {
 
       const data: ExpirationResp & { source?: string } = await res.json();
       if (data.source === "disabled") return;
+
+      if (requestId !== recommendRequestIdRef.current) return;
 
       if (!data?.suggested_date) return;
 
@@ -178,11 +190,14 @@ useEffect(() => {
       if (userTouchedExpirationRef.current) return;
 
       setExpirationDate(suggested);
+      setRecommendedExpirationDate(suggested);
       lastRecommendKeyRef.current = key;
     } catch (e) {
       console.log("Expiration recommend failed:", e);
     } finally {
-      setIsRecommendingExpiration(false);
+      if (requestId === recommendRequestIdRef.current) {
+        setIsRecommendingExpiration(false);
+      }
     }
   };
 
@@ -195,9 +210,6 @@ useEffect(() => {
 
     // debounce expiration recommendation too
     if (recommendTimeoutRef.current) clearTimeout(recommendTimeoutRef.current);
-    recommendTimeoutRef.current = setTimeout(() => {
-      fetchExpirationRecommendation(text, itemCategory);
-    }, 600);
   };
 
   useEffect(() => {
@@ -215,20 +227,6 @@ useEffect(() => {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialValues]);
-
-  // If category changes after name exists, re-recommend (debounced)
-  useEffect(() => {
-    if (!aiEnabled) return;
-    if (!itemName || itemName.trim().length < 2) return;
-    if (userTouchedExpirationRef.current) return;
-
-    if (recommendTimeoutRef.current) clearTimeout(recommendTimeoutRef.current);
-    recommendTimeoutRef.current = setTimeout(() => {
-      fetchExpirationRecommendation(itemName, itemCategory);
-    }, 500);
-
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [itemCategory]);
 
   // If aiEnabled changes, re-run recommendation (if possible)
   useEffect(() => {
@@ -253,7 +251,6 @@ useEffect(() => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [aiEnabled, token]);
 
-
   const handleAddItem = () => {
     if (!itemName.trim()) {
       Alert.alert('Error', 'Please enter an item name');
@@ -274,6 +271,7 @@ useEffect(() => {
       daysLeft: daysLeft,
       expirationDate: expirationDate.toISOString(),
       dateAdded: new Date().toISOString(),
+      recommendedExpirationDate: recommendedExpirationDate ? recommendedExpirationDate.toISOString() : null,
     };
 
     onAddItem(newItem);
@@ -329,12 +327,13 @@ useEffect(() => {
                     disabled={!!s.disabled}
                     onPress={() => {
                       setItemName(s.name);
+                      setHasUnsavedChanges(true);
                       setShowSuggestions(false);
 
                       // trigger recommendation immediately when user picks a suggestion
                       if (recommendTimeoutRef.current) clearTimeout(recommendTimeoutRef.current);
                       recommendTimeoutRef.current = setTimeout(() => {
-                        fetchExpirationRecommendation(s.name, itemCategory);
+                        fetchExpirationRecommendation(s.name, itemCategory || "Other");
                       }, 200);
                     }}
                     style={{

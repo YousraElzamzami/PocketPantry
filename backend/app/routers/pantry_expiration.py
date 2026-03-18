@@ -15,6 +15,10 @@ from app.routers.auth_helpers import decode_token
 
 load_dotenv("backend/.env")
 
+# initializing the client (once, at import time)
+GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
+client = genai.Client(api_key=GEMINI_API_KEY) if GEMINI_API_KEY else None
+
 router = APIRouter(prefix="/pantry/expiration", tags=["expiration"])
 bearer = HTTPBearer(auto_error=True)
 
@@ -30,6 +34,11 @@ def get_db():
 class ExpirationRecommendRequest(BaseModel):
     name: str
     category: str | None = None
+
+
+def _norm_name(s: str) -> str:
+    # lowercase, collapse whitespace
+    return " ".join((s or "").lower().strip().split())
 
 
 @router.post("/recommend")
@@ -55,16 +64,35 @@ def recommend(
         print(f"[expiration] AI disabled for user_id={user_id}. Skipping Gemini.")
         return {"source": "disabled", "suggested_date": None}
 
+    # normalize item name
+    norm = _norm_name(req.name)
+    if len(norm) < 2:
+        return {"source": "invalid", "suggested_date": None}
+
+    # 1) check cache first
+    cached = (
+        db.query(models.ExpirationRecommendationCache)
+        .filter(models.ExpirationRecommendationCache.normalized_name == norm)
+        .first()
+    )
+
+    if cached:
+        suggested = (date.today() + timedelta(days=int(cached.days_to_expire))).isoformat()
+        response = {
+            "days_range": [int(cached.days_to_expire), int(cached.days_to_expire)],
+            "storage": cached.storage,
+            "suggested_date": suggested,
+            "source": "cache",
+        }
+        print("[expiration] Cache hit:", response)
+        return response
+
     # basic env check
-    api_key_present = bool(os.getenv("GEMINI_API_KEY"))
+    api_key_present = bool(GEMINI_API_KEY)
     print(f"GEMINI_API_KEY present: {api_key_present}")
 
-    if not api_key_present:
+    if not client:
         raise HTTPException(status_code=500, detail="Missing GEMINI_API_KEY")
-
-    # initializing the client
-    print("Initializing Gemini client...")
-    client = genai.Client()
 
     # the prompt (if it starts becoming too inaccurate, change to be even more specific)
     prompt = f"""
@@ -86,7 +114,7 @@ category_hint="{req.category}"
 
     print("Calling Gemini API...")
     resp = client.models.generate_content(
-        model="gemini-3-flash-preview",
+        model="gemini-2.5-flash",
         contents=prompt,
     )
 
@@ -97,7 +125,7 @@ category_hint="{req.category}"
         out = json.loads(resp.text)
         print("Parsed Gemini JSON:")
         print(out)
-    except Exception as e:
+    except Exception:
         print("JSON parse failed")
         print("Raw text:", resp.text)
         raise HTTPException(
@@ -111,12 +139,30 @@ category_hint="{req.category}"
     midpoint = (min_d + max_d) // 2
     suggested = (date.today() + timedelta(days=midpoint)).isoformat()
 
+    storage = out.get("storage", "pantry")
+    if storage not in ("pantry", "fridge", "freezer"):
+        storage = "pantry"
+
     print(f"min_days={min_d}, max_days={max_d}, midpoint={midpoint}")
     print(f"Suggested expiration date: {suggested}")
 
+    # 2) save to cache 
+    try:
+        new_row = models.ExpirationRecommendationCache(
+            normalized_name=norm,
+            storage=storage,
+            days_to_expire=midpoint,
+        )
+        db.add(new_row)
+        db.commit()
+        print("[expiration] Cache saved:", {"normalized_name": norm, "storage": storage, "days_to_expire": midpoint})
+    except Exception as e:
+        db.rollback()
+        print("[expiration] Cache save failed (continuing):", e)
+
     response = {
         "days_range": [min_d, max_d],
-        "storage": out.get("storage", "pantry"),
+        "storage": storage,
         "suggested_date": suggested,
         "source": "llm",
     }
