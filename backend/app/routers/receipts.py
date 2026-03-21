@@ -42,6 +42,8 @@ async def parse_receipt(file: UploadFile = File(...), db: Session = Depends(get_
 
     # Read the image file bytes
     content = await file.read()
+
+    # Call Gemini 1.5 Flash (USED AI Here to come up with best prompt)
     
     #handle types "online vs not"
     mime_type = file.content_type or "image/jpeg"
