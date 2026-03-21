@@ -66,6 +66,9 @@ def get_recipe_history(
             }
         })
 
+    print("recipe history cards")
+    print(cards)
+    print(len(cards))
     return {
         "user_id": user_id,
         "total": total,

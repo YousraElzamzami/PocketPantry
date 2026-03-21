@@ -30,11 +30,18 @@ def recommend_from_cook_history(
         .distinct()
         .all()
     )
+
+    # grab the cuisines of recently cooked recipes as well 
+    # grab recipes that are of same cuisine 
+    # prioritize same cuisine over overlapping ingredients 
+    # score recipes based on their similar ingredients and same cuisines 
+    # top 10 recipes from this function are what are recommended based on a user's history 
+
     cooked_item_ids = [r[0] for r in cooked_item_rows]
     if not cooked_item_ids:
         return []
 
-    # candidate recipes by overlap count
+    # candidate recipes by overlap count that use similar ingredients
     candidate_rows = (
         db.query(
             models.RecipeIngredients.recipe_id.label("recipe_id"),

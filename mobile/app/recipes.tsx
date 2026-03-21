@@ -38,6 +38,7 @@ export default function RecipesScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const router = useRouter();
+  const [recommendationMode, setRecommendationMode] = useState<'pantry' | 'history'>('pantry');
 
   const [favorites, setFavorites] = useState<Set<number>>(new Set());
 
@@ -222,6 +223,53 @@ export default function RecipesScreen() {
         </View>
       )}
 
+      {/* Mode Toggle */}
+  <View style={styles.toggleContainer}>
+    <TouchableOpacity
+      style={[
+        styles.toggleButton,
+        styles.toggleButtonLeft,
+        recommendationMode === 'pantry' && styles.toggleButtonActive,
+        ]}
+      onPress={() => setRecommendationMode('pantry')}
+    >
+      <Text style={[
+      styles.toggleButtonText,
+      recommendationMode === 'pantry' && styles.toggleButtonTextActive,
+      ]}>
+      🥦 Pantry Mode
+      </Text>
+      <Text style={[
+      styles.toggleButtonSubtext,
+      recommendationMode === 'pantry' && styles.toggleButtonSubtextActive,
+      ]}>
+      Use what you have
+      </Text>
+    </TouchableOpacity>
+
+    <TouchableOpacity
+      style={[
+        styles.toggleButton,
+        styles.toggleButtonRight,
+        recommendationMode === 'history' && styles.toggleButtonActive,
+      ]}
+      onPress={() => setRecommendationMode('history')}
+      >
+      <Text style={[
+      styles.toggleButtonText,
+      recommendationMode === 'history' && styles.toggleButtonTextActive,
+      ]}>
+        📋 History Mode
+      </Text>
+      <Text style={[
+        styles.toggleButtonSubtext,
+        recommendationMode === 'history' && styles.toggleButtonSubtextActive,
+      ]}>
+      Based on past meals
+      </Text>
+    </TouchableOpacity>
+    </View>
+
       {/* Recipe List */}
       <ScrollView
         style={styles.scrollView}
@@ -303,6 +351,52 @@ export default function RecipesScreen() {
 }
 
 const styles = StyleSheet.create({
+  toggleContainer: {
+  flexDirection: 'row',
+  marginHorizontal: 15,
+  marginTop: 15,
+  marginBottom: 5,
+  borderRadius: 12,
+  backgroundColor: '#e8f5e9',
+  padding: 4,
+  },
+  toggleButton: {
+  flex: 1,
+  paddingVertical: 10,
+  paddingHorizontal: 8,
+  alignItems: 'center',
+  borderRadius: 9,
+  },
+  toggleButtonLeft: {
+  marginRight: 2,
+  },
+  toggleButtonRight: {
+  marginLeft: 2,
+  },
+  toggleButtonActive: {
+  backgroundColor: '#4CAF50',
+  shadowColor: '#000',
+  shadowOffset: { width: 0, height: 1 },
+  shadowOpacity: 0.15,
+  shadowRadius: 3,
+  elevation: 2,
+  },
+  toggleButtonText: {
+  fontSize: 14,
+  fontWeight: '600',
+  color: '#4CAF50',
+  },
+  toggleButtonTextActive: {
+  color: '#fff',
+  },
+  toggleButtonSubtext: {
+  fontSize: 11,
+  color: '#81C784',
+  marginTop: 2,
+  },
+  toggleButtonSubtextActive: {
+  color: '#c8e6c9',
+  },
   container: {
     flex: 1,
     backgroundColor: '#f5f5f5',

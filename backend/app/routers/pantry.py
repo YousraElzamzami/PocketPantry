@@ -361,13 +361,6 @@ def cook_recipe(recipeID: int, backgroundTask: BackgroundTasks, db: Session = De
     userID = token_data.user_id
     logger.info(f"Cooking Recipe {recipeID} for User {userID}")
     
-    # Log this cooked recipe into the DB
-    cooked_log = models.CookedRecipeEvent(
-        user_id=userID,
-        recipe_id=recipeID,
-        cooked_at=datetime.now(),
-    )
-    db.add(cooked_log)
     
     data = None
     if recipeID in MOCK_RECIPE_DB:
