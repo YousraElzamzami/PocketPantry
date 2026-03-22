@@ -6,6 +6,7 @@ import logging
 from db import models
 from app.dependencies import get_db
 #from .mockData import MOCK_RECIPE_DB
+from pocketPantryAlgs.historyRecommender import recommend_from_cook_history
 
 logger = logging.getLogger(__name__)
 
@@ -266,6 +267,7 @@ async def get_recipe_information(
     if db_recipe:
         logger.info(f"Recipe {recipe_id} found in database, returning cached version")
         # Convert database model to dict format matching Spoonacular API
+        # NOTE* this needs to now include cuisines when inserting into database
         return {
             "id": db_recipe.recipe_id,
             "title": db_recipe.title,
@@ -343,6 +345,7 @@ def save_recipe_to_db(recipe_data: dict, db: Session):
         models.Recipe.recipe_id == recipe_id
     ).first()
     
+     # NOTE* this needs to now include cuisines when saving info about recipes 
     if existing_recipe:
         # Update existing recipe
         existing_recipe.title = recipe_data.get('title')
@@ -422,7 +425,8 @@ async def get_user_recipes_bulk(user_id: int, db: Session = Depends(get_db)):
     # First, check which recipes are already in the database
     cached_recipes = []
     missing_recipe_ids = []
-    
+
+    # NOTE* this needs to now include cuisines 
     for rid in recipe_ids:
         db_recipe = db.query(models.Recipe).filter(models.Recipe.recipe_id == rid).first()
         if db_recipe and db_recipe.title:  # Make sure it has data
@@ -553,3 +557,144 @@ def get_user_recipe_scores(user_id:int, db: Session = Depends(get_db)):
             for row in results
         ]
     }
+#this exists for testing the algorithm purpose
+@router.get("/{user_id}/testingHistoryRecommendations")
+async def history_recommendations(
+    user_id: int,
+    db: Session = Depends(get_db)
+):
+    rec_ids = await recommend_from_cook_history(db, user_id)
+    return {"user_id": user_id, "recommendation_ids": rec_ids}
+
+
+@router.get("/{user_id}/getHistoryRecommendations")
+async def get_history_recommendations(user_id:int, db: Session = Depends(get_db)):
+    logger.info(f"="*50)
+    logger.info(f"GET /recipes/{user_id}/getHistoryRecommendations - START")
+    logger.info(f"="*50)
+    cache = db.query(models.HistoryRecommendationCache).filter(
+        models.HistoryRecommendationCache.user_id == user_id
+    ).first()
+
+    if not cache or not cache.recipe_ids:
+        logger.warning(f"No history recommendations found for user {user_id}")
+        return {"user_id": user_id, "recipes": [], "count": 0}
+
+    recipe_ids = [int(i) for i in cache.recipe_ids.split(",") if i.strip().isdigit()]
+    logger.info(f"Found {len(recipe_ids)} cached history recommendation IDs for user {user_id}")
+
+    # Check which recipes are already in the database
+    cached_recipes = []
+    missing_recipe_ids = []
+
+    for rid in recipe_ids:
+        db_recipe = db.query(models.Recipe).filter(models.Recipe.recipe_id == rid).first()
+        if db_recipe and db_recipe.title:
+            cached_recipes.append({
+                "id": db_recipe.recipe_id,
+                "title": db_recipe.title,
+                "image": db_recipe.image,
+                "servings": db_recipe.servings,
+                "readyInMinutes": db_recipe.ready_in_minutes,
+                "summary": db_recipe.summary,
+                "instructions": db_recipe.instructions,
+                "analyzedInstructions": db_recipe.analyzed_instructions,
+                "extendedIngredients": db_recipe.extended_ingredients,
+                "nutrition": db_recipe.nutrition
+            })
+            logger.info(f"Recipe {rid} found in database cache")
+        else:
+            missing_recipe_ids.append(rid)
+
+    logger.info(f"Found {len(cached_recipes)} in DB, {len(missing_recipe_ids)} need API fetch")
+
+    if not missing_recipe_ids:
+        logger.info("All history recipes found in database - skipping API call")
+        recipes = cached_recipes
+    else:
+        if not SPOONACULAR_API_KEY:
+            logger.error("SPOONACULAR_API_KEY is not set")
+            raise HTTPException(status_code=500, detail="API key not configured")
+
+        ids_param = ",".join(str(i) for i in missing_recipe_ids)
+        logger.info(f"Fetching {len(missing_recipe_ids)} history recipes from API: {ids_param}")
+
+        try:
+            async with httpx.AsyncClient(timeout=25.0) as client:
+                response = await client.get(
+                    "https://api.spoonacular.com/recipes/informationBulk",
+                    params={
+                        "ids": ids_param,
+                        "includeNutrition": "true",
+                        "apiKey": SPOONACULAR_API_KEY
+                    }
+                )
+
+            if response.status_code != 200:
+                logger.error(f"Spoonacular API error: {response.text}")
+                if cached_recipes:
+                    logger.warning(f"API error but returning {len(cached_recipes)} cached recipes")
+                    recipes = cached_recipes
+                else:
+                    raise HTTPException(status_code=response.status_code, detail=f"Spoonacular API error: {response.text}")
+            else:
+                api_recipes = response.json()
+                logger.info(f"Retrieved {len(api_recipes)} recipes from API")
+
+                for recipe in api_recipes:
+                    try:
+                        save_recipe_to_db(recipe, db)
+                    except Exception as e:
+                        logger.error(f"Failed to save recipe {recipe.get('id')} to database: {e}")
+
+                recipes = cached_recipes + api_recipes
+
+        except httpx.TimeoutException:
+            logger.error("Timeout while calling Spoonacular API")
+            if cached_recipes:
+                recipes = cached_recipes
+            else:
+                raise HTTPException(status_code=504, detail="External API timeout")
+        except httpx.RequestError as e:
+            logger.error(f"Request error: {str(e)}")
+            if cached_recipes:
+                recipes = cached_recipes
+            else:
+                raise HTTPException(status_code=502, detail=f"Failed to connect to recipe API: {str(e)}")
+
+    # Preserve the order from the cache (newest recommendations first)
+    order_map = {rid: idx for idx, rid in enumerate(recipe_ids)}
+    recipes.sort(key=lambda r: order_map.get(r["id"], len(recipe_ids)))
+
+    logger.info(f"GET /recipes/{user_id}/getHistoryRecommendations - COMPLETE")
+
+    return {
+        "user_id": user_id,
+        "recipes": recipes,
+        "count": len(recipes)
+    }
+
+"""
+#rec_ids = recommend_from_cook_history(db=db, user_id=user_id, limit=limit, lookback=lookback)
+
+    if not rec_ids:
+        return {"user_id": user_id, "recommendations": [], "message": "No recommendations yet."}
+    
+    recipes = db.query(models.Recipe).filter(models.Recipe.recipe_id.in_(rec_ids)).all()
+    recipe_map = {r.recipe_id: r for r in recipes}
+
+    return {
+        "user_id": user_id,
+        "recommendations": [
+            {
+                "id": rid,
+                "title": recipe_map[rid].title,
+                "image": recipe_map[rid].image,
+                "ready_in_minutes": recipe_map[rid].ready_in_minutes,
+                "servings": recipe_map[rid].servings,
+            }
+            for rid in rec_ids
+            if rid in recipe_map
+        ],
+    }
+"""
