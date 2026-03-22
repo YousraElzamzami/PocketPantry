@@ -30,6 +30,7 @@ export default function FavoritesScreen() {
 
   const loadFavorites = async () => {
     const token = await AsyncStorage.getItem('userToken');
+    console.log('Token exists:', !!token, 'Token preview:', token?.substring(0, 20));
     if (!token) {
       setLoading(false);
       return;
@@ -42,7 +43,9 @@ export default function FavoritesScreen() {
       });
 
       if (!response.ok) {
-        console.error('Favorites API error:', response.status);
+        console.error('Favorites API error:', response.status, response.statusText);
+        const errorText = await response.text();
+        console.error('Error details:', errorText);
         setFavorites([]);
         setLoading(false);
         return;

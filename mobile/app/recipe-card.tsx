@@ -7,8 +7,11 @@ import {
   ScrollView,
   ActivityIndicator,
   Image,
-  TouchableOpacity, Alert
+  TouchableOpacity,
+  Alert,
+  Platform
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { API_URL } from '../src/services/api';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -280,8 +283,7 @@ export default function RecipeCardScreen() {
   }
 
   return (
-    <View style={styles.container}>
-      {/* Header */}
+    <SafeAreaView style={styles.safeArea} edges={['top']}>
       <View style={styles.header}>
         <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
           <Text style={styles.backButtonText}>← Back</Text>
@@ -418,11 +420,15 @@ export default function RecipeCardScreen() {
           onConfirm={handleCookAction}
         />
       )}
-    </View>
+    </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
+  safeArea: {
+    flex: 1,
+    backgroundColor: '#FFFFFF',
+  },
   container: {
     flex: 1,
     backgroundColor: '#f5f5f5',
@@ -435,15 +441,15 @@ const styles = StyleSheet.create({
     padding: 20,
   },
   header: {
-    paddingTop: 60,
+    paddingTop: 10,
     paddingHorizontal: 20,
     paddingBottom: 15,
     backgroundColor: '#fff',
     borderBottomWidth: 1,
     borderBottomColor: '#e0e0e0',
-    flexDirection: 'row',          // ADD
-    justifyContent: 'space-between', // ADD
-    alignItems: 'center',          // ADD
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
   },
   heartButton: {
     backgroundColor: 'white',
