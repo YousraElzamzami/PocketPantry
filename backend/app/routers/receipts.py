@@ -42,8 +42,6 @@ class ReceiptItem(BaseModel):
 
 @router.post("/parse", response_model=List[ReceiptItem])
 async def parse_receipt(file: UploadFile = File(...), db: Session = Depends(get_db)):
-    # if not client:
-    #     raise HTTPException(status_code=500, detail="Server missing GEMINI_API_KEY")
 
     # Read the image file bytes
     content = await file.read()
