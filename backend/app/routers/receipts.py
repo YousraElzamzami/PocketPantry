@@ -11,6 +11,11 @@ from typing import List
 from db.rds_db import SessionLocal
 from db import models 
 
+import pytesseract
+from PIL import Image
+import io
+import re
+
 router = APIRouter(
     prefix="/receipts",
     tags=["receipts"],
@@ -37,8 +42,6 @@ class ReceiptItem(BaseModel):
 
 @router.post("/parse", response_model=List[ReceiptItem])
 async def parse_receipt(file: UploadFile = File(...), db: Session = Depends(get_db)):
-    if not client:
-        raise HTTPException(status_code=500, detail="Server missing GEMINI_API_KEY")
 
     # Read the image file bytes
     content = await file.read()
@@ -47,38 +50,80 @@ async def parse_receipt(file: UploadFile = File(...), db: Session = Depends(get_
     
     #handle types "online vs not"
     mime_type = file.content_type or "image/jpeg"
+    
+    receipt_items = []
 
     # Call Gemini Flash (USED AI Here to come up with best prompt)
-    try:
-        prompt = """
-        Analyze this image of a grocery receipt. 
-        Extract all food and grocery items. Ignore taxes, totals, and non-food items.
-        Return ONLY a raw JSON object with a single key 'items' containing a list of strings.
-        Example: {"items": ["Bananas", "Milk", "Sourdough Bread"]}
-        Do not include markdown formatting like ```json.
-        """
+    if client:
+        try:
+            prompt = """
+            Analyze this image of a grocery receipt. 
+            Extract all food and grocery items. Ignore taxes, totals, and non-food items.
+            Return ONLY a raw JSON object with a single key 'items' containing a list of strings.
+            Example: {"items": ["Bananas", "Milk", "Sourdough Bread"]}
+            Do not include markdown formatting like ```json.
+            """
 
-    # The SDK allows passing bytes directly via types.Part
-        response = client.models.generate_content(
-            model='gemini-2.5-flash',
-            contents=[
-                types.Content(
-                    parts=[
-                        types.Part.from_text(text=prompt),
-                        types.Part.from_bytes(data=content, mime_type=mime_type)
-                    ]
-                )
-            ]
-        )
+        # The SDK allows passing bytes directly via types.Part
+            response = client.models.generate_content(
+                model='gemini-2.5-flash',
+                contents=[
+                    types.Content(
+                        parts=[
+                            types.Part.from_text(text=prompt),
+                            types.Part.from_bytes(data=content, mime_type=mime_type)
+                        ]
+                    )
+                ]
+            )
+            
+        # Clean up
+            text_response = response.text.replace("```json", "").replace("```", "").strip()
+            data = json.loads(text_response)
+            receipt_items = data.get("items", [])
+            print("Gemini parse successful")
+
+        except Exception as e:
+            print(f"Gemini Error: {e}")
+            raise HTTPException(status_code=500, detail=f"Failed to analyze receipt: {str(e)}")
         
-    # Clean up
-        text_response = response.text.replace("```json", "").replace("```", "").strip()
-        data = json.loads(text_response)
-        receipt_items = data.get("items", [])
+    #Fallback self managed parser
+    if not receipt_items:
+        print("Initiating Fallback Local OCR...")
+        try:
+            # Convert raw bytes to an Image object for Tesseract
+            image = Image.open(io.BytesIO(content))
+            
+            # Extract raw text
+            raw_text = pytesseract.image_to_string(image)
+            
+            # Heuristics
+            lines = raw_text.split('\n')
+            ignore_words = ['tax', 'total', 'cash', 'change', 'visa', 'mastercard', 'subtotal', 'balance', 'amount', 'due', 'paid', 'store', 'receipt']
+            
+            for line in lines:
+                clean_line = line.strip().lower()
+                
+                # Skip empty lines
+                if not clean_line:
+                    continue
+                    
+                # Skip lines containing financial words
+                if any(bad_word in clean_line for bad_word in ignore_words):
+                    continue
+                    
+                # Regex: Remove numbers, dollar signs, decimals, and weird symbols: "1  APPLES  $1.99" -> "APPLES"
+                clean_line = re.sub(r'[\d\$\.\,\%\#\@\!\*]', '', clean_line).strip()
+                
+                if len(clean_line) > 2:
+                    # Title case it so it looks nice (e.g., "apples" -> "Apples")
+                    receipt_items.append(clean_line.title())
+                    
+            print("Local OCR parse complete!")
 
-    except Exception as e:
-        print(f"Gemini Error: {e}")
-        raise HTTPException(status_code=500, detail=f"Failed to analyze receipt: {str(e)}")
+        except Exception as e:
+            print(f"Local OCR failed: {e}")
+            raise HTTPException(status_code=500, detail="Both AI and Local parsing failed.")
 
     #Match against Database (Fuzzy Logic)
     results = []
