@@ -5,11 +5,12 @@ import {
   TextInput,
   TouchableOpacity,
   StyleSheet,
-  SafeAreaView,
   ScrollView,
   Alert,
   ActivityIndicator, // Yousra Integration
+  Platform,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, useFocusEffect } from 'expo-router';
 import { ChevronLeft, Plus, Trash2, ShoppingBag, Check, CheckCheck } from 'lucide-react-native';
 import { API_URL } from '../src/services/api';
@@ -277,7 +278,32 @@ export default function GroceryListScreen() {
         }
       } else if (responseData.status === 'ambiguous') {
         if (!silent) {
-          Alert.alert('Similar item found', `Did you mean: ${responseData.matches.join(', ')}?`);
+          Alert.alert(
+            'Similar item found',
+            `Did you mean: ${responseData.matches.join(', ')}?`,
+            [
+              {
+                text: 'No',
+                style: 'cancel',
+              },
+              {
+                text: 'Yes',
+                onPress: async () => {
+                  // User confirmed - add the first match to pantry
+                  const firstMatch = responseData.matches[0];
+                  // Remove from grocery list since user confirmed
+                  const deleteRes = await fetch(`${API_URL}/grocery-list/${item.item_id}`, {
+                    method: 'DELETE',
+                    headers: { 'Authorization': `Bearer ${token}` },
+                  });
+                  if (deleteRes.ok) {
+                    setItems(prev => prev.filter(i => i.item_id !== item.item_id));
+                    Alert.alert('Added!', `${firstMatch} moved to pantry.`);
+                  }
+                },
+              },
+            ]
+          );
         }
       } else {
         if (!silent) {
@@ -387,7 +413,7 @@ export default function GroceryListScreen() {
   };
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={styles.container} edges={['top']}>
       {/* Header */}
       <View style={styles.header}>
         <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
@@ -545,20 +571,26 @@ export default function GroceryListScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#F9FAFB',
+    backgroundColor: '#FFFFFF',
   },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: 20,
-    paddingVertical: 16,
+    paddingTop: 12,
+    paddingBottom: 16,
     backgroundColor: '#FFFFFF',
     borderBottomWidth: 1,
     borderBottomColor: '#E5E7EB',
   },
   backButton: {
-    padding: 4,
+    padding: 8,
+    minWidth: 40,
+    minHeight: 40,
+    justifyContent: 'center',
+    alignItems: 'center',
+    zIndex: 100,
   },
   headerTitle: {
     fontSize: 18,

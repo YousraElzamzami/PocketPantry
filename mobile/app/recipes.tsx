@@ -9,9 +9,10 @@ import {
   Image,
   RefreshControl,
   TextInput,
-  SafeAreaView,
   Alert,
+  Platform,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { Heart } from 'lucide-react-native';
 import { useRouter, useFocusEffect } from 'expo-router';
 import { useAuth } from '../src/contexts/AuthContext';
@@ -195,7 +196,7 @@ export default function RecipesScreen() {
   }
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={styles.container} edges={['top']}>
       {/* Header */}
       <View style={styles.header}>
         <View style={styles.headerTop}>
@@ -305,7 +306,7 @@ export default function RecipesScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#f5f5f5',
+    backgroundColor: '#FFFFFF',
   },
   centerContainer: {
     flex: 1,
@@ -315,7 +316,7 @@ const styles = StyleSheet.create({
     padding: 20,
   },
   header: {
-    paddingTop: 20,
+    paddingTop: 16,
     paddingHorizontal: 20,
     paddingBottom: 20,
     backgroundColor: '#4CAF50',

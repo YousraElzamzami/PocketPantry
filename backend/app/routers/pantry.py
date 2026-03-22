@@ -39,6 +39,7 @@ def get_db():
 class PantryAddRequest(BaseModel):
     user_id: int
     item_name: str
+    item_id: int | None = None  # Optional spoonacular_id from grocery list
     expiration_date: str | None = None
     category: str | None = None
     #should never be true but adding just in case
@@ -48,21 +49,35 @@ class PantryAddRequest(BaseModel):
 @router.post("/add")
 def add_to_pantry(request: PantryAddRequest, background_task: BackgroundTasks, db: Session = Depends(get_db)):
     print("CATEGORY RECEIVED:", request.category)
-    logger.info(f"PANTRY: Received request to add item: {request.item_name}")
+    logger.info(f"PANTRY: Received request to add item: {request.item_name}, item_id: {request.item_id}")
     # normalize incoming name
     normalized_name = request.item_name.strip().lower()
     
-    # Check if item exists in StoreItem
-    store_item = (
-        db.query(models.StoreItem)
-        .filter(func.lower(models.StoreItem.item_name) == normalized_name)
-        .first()
-    )
+    # If item_id (spoonacular_id) is provided, prioritize lookup by ID
+    if request.item_id:
+        logger.info(f"Looking up store item by spoonacular_id: {request.item_id}")
+        store_item = (
+            db.query(models.StoreItem)
+            .filter(models.StoreItem.spoonacular_id == request.item_id)
+            .first()
+        )
+        if store_item:
+            logger.info(f"Found existing store item by spoonacular_id: {store_item.item_name} (id: {store_item.item_id})")
+        else:
+            logger.info(f"No store item found with spoonacular_id: {request.item_id}")
+    else:
+        # Check if item exists in StoreItem by name
+        store_item = (
+            db.query(models.StoreItem)
+            .filter(func.lower(models.StoreItem.item_name) == normalized_name)
+            .first()
+        )
     
     
     #fuzzy finder: check if we have a similar item
-    # We only do this check if we aren't "forcing" the creation.
-    if not store_item and not request.force_create:
+    # We only do this check if we aren't "forcing" the creation AND no item_id was provided
+    # If item_id is provided (from grocery list), we trust that ID and skip fuzzy matching
+    if not store_item and not request.force_create and not request.item_id:
         suggestions = db.query(models.StoreItem).filter(
             or_(
                 # Case A: Input "Motts Apple Sauce" contains existing item "Apple Sauce"
@@ -83,55 +98,36 @@ def add_to_pantry(request: PantryAddRequest, background_task: BackgroundTasks, d
     
     #If not, create it
     if not store_item:
-        
-        url = f"https://api.spoonacular.com/food/ingredients/search"
-        params = {
-            "query": normalized_name,
-            "number": 1,
-            "apiKey": SPOON_API_KEY
-        }
+        # If item_id (spoonacular_id) was provided, use it directly
+        if request.item_id:
+            logger.info(f"Creating new store item with spoonacular_id: {request.item_id}")
+            spoon_id = request.item_id
+            real_name = request.item_name
+            image = ""
+        else:
+            # No item_id provided, do Spoonacular API lookup
+            url = f"https://api.spoonacular.com/food/ingredients/search"
+            params = {
+                "query": normalized_name,
+                "number": 1,
+                "apiKey": SPOON_API_KEY
+            }
 
-        spoon_res = requests.get(url, params=params)
-        data = spoon_res.json()
+            spoon_res = requests.get(url, params=params)
+            data = spoon_res.json()
 
-        # If Spoonacular found nothing = reject
-        if not data.get("results"):
-            raise HTTPException(
-                status_code=400,
-                detail=f"Ingredient '{request.item_name}' not found in database or Spoonacular."
-            )
+            # If Spoonacular found nothing = reject
+            if not data.get("results"):
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"Ingredient '{request.item_name}' not found in database or Spoonacular."
+                )
 
-        result = data["results"][0]
-        spoon_id = result["id"]
-        real_name = result["name"]
-        image = result.get("image", "")
+            result = data["results"][0]
+            spoon_id = result["id"]
+            real_name = result["name"]
+            image = result.get("image", "")
 
-        #Mena Added this start - Check if this spoonacular_id already exists (different name, same ingredient)
-        store_item = (
-            db.query(models.StoreItem)
-            .filter(models.StoreItem.spoonacular_id == spoon_id)
-            .first()
-        )
-        
-        # #fuzzy finder: check if we have a similar item
-        # # We only do this check if we aren't "forcing" the creation.
-        # if not store_item and not request.force_create:
-        #     suggestions = db.query(models.StoreItem).filter(
-        #         or_(
-        #             # Case A: Input "Motts Apple Sauce" contains existing item "Apple Sauce"
-        #             func.strpos(normalized_name, func.lower(models.StoreItem.item_name)) > 0,
-        #             # Case B: Existing item "Green Apple" contains input "Apple"
-        #             models.StoreItem.item_name.ilike(f"%{normalized_name}%")
-        #         )
-        #     ).limit(3).all()
-
-        #     # If we found matches, STOP and tell the frontend.
-        #     if suggestions:
-        #         return {
-        #             "status": "ambiguous",
-        #             "matches": [s.item_name for s in suggestions]
-        #         }
-        
         # Only create if it doesn't exist by spoonacular_id
         if not store_item:
             # 3. Create a real StoreItem entry with the actual Spoonacular ID

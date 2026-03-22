@@ -209,6 +209,9 @@ export default function RecipeCardScreen() {
         );
       }
 
+      // 4. Refresh pantry ingredient status to update UI
+      await checkPantryIngredients();
+
     } catch (error: any) {
       console.error('Cook error:', error);
       if (error.name === 'AbortError') {

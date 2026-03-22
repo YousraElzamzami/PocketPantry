@@ -16,9 +16,10 @@ import {
   TouchableOpacity,
   ActivityIndicator,
   RefreshControl,
-  SafeAreaView,
   Image,
+  Platform,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, useFocusEffect } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { API_URL } from '../src/services/api';
@@ -116,7 +117,7 @@ export default function RecipeHistoryScreen() {
   }
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={styles.container} edges={['top']}>
       {/* Header */}
       <View style={styles.header}>
         <View style={styles.headerTop}>
@@ -201,7 +202,7 @@ export default function RecipeHistoryScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#f5f5f5' },
+  container: { flex: 1, backgroundColor: '#FFFFFF' },
   centerContainer: {
     flex: 1,
     justifyContent: 'center',
@@ -212,7 +213,7 @@ const styles = StyleSheet.create({
   loadingText: { marginTop: 15, fontSize: 16, color: '#666' },
 
   header: {
-    paddingTop: 20,
+    paddingTop: 16,
     paddingHorizontal: 20,
     paddingBottom: 20,
     backgroundColor: '#4CAF50',
