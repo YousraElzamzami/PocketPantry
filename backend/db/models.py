@@ -28,6 +28,7 @@ class User(Base):
     grocery_list_items = relationship("GroceryListItem", back_populates="user")
     pantry_impact_logs = relationship("PantryImpactLog", back_populates="user")
     cooked_recipe_events = relationship("CookedRecipeEvent", back_populates="user")
+    history_recommendation_cache = relationship("HistoryRecommendationCache", back_populates="user", uselist=False)
     
 
 class DietaryRestriction(Base):
@@ -98,14 +99,14 @@ class Recipe(Base):
     ingredients = relationship("RecipeIngredients", back_populates="recipe")
     cooked_recipe_events = relationship("CookedRecipeEvent", back_populates="recipe")
 
-# User Recipe Table - stores recommended recipes for each user
+# User Recipe Table - stores recommended recipes for each user based upon their dietary restrictions 
 class UserRecipe(Base):
     __tablename__ = "user_recipe"
 
     user_id = Column(Integer, primary_key=True)  # No FK constraint - TODO: change this later
     recipe_ids = Column(Text, nullable=True)  # Comma-separated Spoonacular recipe IDs - Mena: I feel like this will be easier than a row for each recipe
 
-# Table that will store the score for each recipe that a user has been uniquely recommended 
+# Table that will store the score for each recipe that a user has been uniquely recommended for pantry specific recommendations 
 class UserRecipeScores(Base):
     __tablename__ = "user_recipe_scores"
     #primary key is (user_id, recipe_id)
@@ -173,3 +174,11 @@ class CookedRecipeEvent(Base):
     
     user = relationship("User", back_populates="cooked_recipe_events")
     recipe = relationship("Recipe", back_populates="cooked_recipe_events") 
+
+class HistoryRecommendationCache(Base):
+    __tablename__ = "history_recommendation_cache"
+
+    user_id = Column(Integer, ForeignKey("user.user_id"), primary_key=True)
+    recipe_ids = Column(Text, nullable=False)               # comma-separated Spoonacular IDs, consistent with UserRecipe
+    top_cuisines = Column(Text, nullable=True)              # comma-separated cuisines used to generate these recs
+    user = relationship("User", back_populates="history_recommendation_cache")

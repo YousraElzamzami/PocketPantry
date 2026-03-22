@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 from sqlalchemy import desc, func
 import logging
-from pocketPantryAlgs.historyRecommender import recommend_from_cook_history
+
 
 
 from db import models
@@ -65,10 +65,7 @@ def get_recipe_history(
                 "servings": r.servings,
             }
         })
-
-    print("recipe history cards")
-    print(cards)
-    print(len(cards))
+        
     return {
         "user_id": user_id,
         "total": total,
@@ -131,32 +128,3 @@ def get_cooked_counts(
         "cooked_counts": cooked_counts
     }
 
-@router.get("/{user_id}/recommendations")
-def history_recommendations(
-    user_id: int,
-    limit: int = Query(10, ge=1, le=50),
-    lookback: int = Query(20, ge=1, le=200),
-    db: Session = Depends(get_db)
-):
-    rec_ids = recommend_from_cook_history(db=db, user_id=user_id, limit=limit, lookback=lookback)
-
-    if not rec_ids:
-        return {"user_id": user_id, "recommendations": [], "message": "No recommendations yet."}
-    
-    recipes = db.query(models.Recipe).filter(models.Recipe.recipe_id.in_(rec_ids)).all()
-    recipe_map = {r.recipe_id: r for r in recipes}
-
-    return {
-        "user_id": user_id,
-        "recommendations": [
-            {
-                "id": rid,
-                "title": recipe_map[rid].title,
-                "image": recipe_map[rid].image,
-                "ready_in_minutes": recipe_map[rid].ready_in_minutes,
-                "servings": recipe_map[rid].servings,
-            }
-            for rid in rec_ids
-            if rid in recipe_map
-        ],
-    }
