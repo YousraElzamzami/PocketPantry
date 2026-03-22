@@ -1,5 +1,6 @@
 from db.rds_db import SessionLocal
 from pocketPantryAlgs.recipeEvaluation import recipe_evaluation_function
+from pocketPantryAlgs.historyRecommender import recommend_from_cook_history
 import logging
 from db import models
 
@@ -24,8 +25,6 @@ async def update_recipe_scores_background_task(user_id:int):
                 recipe_score=score_val  # <--- Make sure this matches the column name in models.py
             )
 
-            # this tells SQLAlchemy: "Find the row with this (user_id, recipe_id). 
-            # if it exists, update it. If not, insert it."
             db.merge(score_entry)
 
         # commit all changes at once
@@ -36,3 +35,38 @@ async def update_recipe_scores_background_task(user_id:int):
         db.rollback() # Undo changes if it crashes
     finally:
         db.close()
+
+
+async def update_recipe_history_background_task(user_id:int, recipe_id:int):
+    # this should only result in an update generating a new list of history recommended recipes if 
+    # this recipe hasn't been cooked already by the user
+    # we check the cookedEvent shit if it exists, if the recipe has been cooked already, this function does nothing 
+    # else
+        # we should simply add recipes to this instead of completely replacing the list that has been generated previously 
+        # this should stack 
+        # the newly added recipes should be at the beginning of hte list 
+        # this is where we are gonna insert new shit and do the database shit 
+    db = SessionLocal()
+    try:
+        previous_cooks = (
+            db.query(models.CookedRecipeEvent)
+            .filter(
+                models.CookedRecipeEvent.user_id == user_id,
+                models.CookedRecipeEvent.recipe_id == recipe_id
+            )
+            .count()
+        )
+        if previous_cooks > 1:
+            logger.info(f"BACKGROUND: User {user_id} has cooked recipe {recipe_id} before, skipping history update")
+            return
+        logger.info(f"BACKGROUND: First time cooking recipe {recipe_id} for user {user_id}, updating history recommendations")
+        await recommend_from_cook_history(db, user_id)
+        logger.info(f"BACKGROUND: History recommendation update complete for user {user_id}")
+
+    except Exception as e:
+        logger.error(f"BACKGROUND ERROR (history): {e}")
+        db.rollback()
+    finally:
+        db.close()
+
+

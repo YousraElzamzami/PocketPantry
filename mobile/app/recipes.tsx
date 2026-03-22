@@ -39,9 +39,61 @@ export default function RecipesScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const router = useRouter();
-
+  const [recommendationMode, setRecommendationMode] = useState<'pantry' | 'history'>('pantry');
+  const [historyRecipes, setHistoryRecipes] = useState<Recipe[]>([]);
+  const [historyLoading, setHistoryLoading] = useState(false);
+  const [historyError, setHistoryError] = useState<string | null>(null);
   const [favorites, setFavorites] = useState<Set<number>>(new Set());
+  const loadHistoryRecipes = async () => {
+    if (!user) return;
 
+    setHistoryLoading(true);
+    setHistoryError(null);
+
+    try {
+      const response = await fetch(`${API_URL}/recipes/${user.user_id}/getHistoryRecommendations`);
+
+      if (!response.ok) {
+        throw new Error(`Failed to fetch history recommendations: ${response.statusText}`);
+      }
+
+      const data = await response.json();
+
+      if (!data.recipes || data.recipes.length === 0) {
+        setHistoryRecipes([]);
+        return;
+      }
+
+      const recipesWithInfo = data.recipes.map((recipe: any) => {
+        let calories = 0;
+        if (recipe.nutrition && recipe.nutrition.nutrients) {
+          const calorieNutrient = recipe.nutrition.nutrients.find(
+            (n: any) => n.name === 'Calories'
+          );
+          calories = calorieNutrient ? Math.round(calorieNutrient.amount) : 0;
+        }
+
+        return {
+          id: recipe.id,
+          title: recipe.title,
+          image: recipe.image,
+          servings: recipe.servings,
+          readyInMinutes: recipe.readyInMinutes,
+          calories: calories,
+          description: recipe.summary
+            ? recipe.summary.replace(/<[^>]*>/g, '').substring(0, 150) + '...'
+            : `A recipe recommendation based on your cooking history.`,
+        };
+      });
+
+      setHistoryRecipes(recipesWithInfo);
+    } catch (err: any) {
+      setHistoryError(err.message || 'Failed to load history recommendations');
+    } finally {
+    setHistoryLoading(false);
+    setRefreshing(false);
+    }
+  };
   const handleFavorite = async (recipeId: number) => {
     const token = await AsyncStorage.getItem('userToken');
     if (!token) {
@@ -183,10 +235,15 @@ export default function RecipesScreen() {
 
   const onRefresh = () => {
     setRefreshing(true);
-    loadRecipes();
+    if (recommendationMode === 'pantry') {
+      loadRecipes();
+    } else {
+      loadHistoryRecipes();
+    }
   };
 
-  if (loading && !refreshing) {
+  if ((loading && !refreshing && recommendationMode === 'pantry') ||
+    (historyLoading && !refreshing && recommendationMode === 'history')) {
     return (
       <View style={styles.centerContainer}>
         <ActivityIndicator size="large" color="#4CAF50" />
@@ -214,14 +271,67 @@ export default function RecipesScreen() {
       </View>
 
       {/* Error Message */}
-      {error && (
+      {(recommendationMode === 'pantry' ? error : historyError) && (
         <View style={styles.errorContainer}>
-          <Text style={styles.errorText}>⚠️ {error}</Text>
-          <TouchableOpacity style={styles.retryButton} onPress={() => loadRecipes()}>
-            <Text style={styles.retryButtonText}>Retry</Text>
-          </TouchableOpacity>
-        </View>
-      )}
+      <Text style={styles.errorText}>
+        ⚠️ {recommendationMode === 'pantry' ? error : historyError}
+      </Text>
+      <TouchableOpacity style={styles.retryButton} 
+        onPress={() => recommendationMode === 'pantry' ? loadRecipes() : loadHistoryRecipes()}>
+        <Text style={styles.retryButtonText}>Retry</Text>
+      </TouchableOpacity>
+    </View>
+  )}
+
+      {/* Mode Toggle */}
+  <View style={styles.toggleContainer}>
+    <TouchableOpacity
+      style={[
+        styles.toggleButton,
+        styles.toggleButtonLeft,
+        recommendationMode === 'pantry' && styles.toggleButtonActive,
+        ]}
+      onPress={() => setRecommendationMode('pantry')}
+    >
+      <Text style={[
+      styles.toggleButtonText,
+      recommendationMode === 'pantry' && styles.toggleButtonTextActive,
+      ]}>
+      🥦 Pantry Mode
+      </Text>
+      <Text style={[
+      styles.toggleButtonSubtext,
+      recommendationMode === 'pantry' && styles.toggleButtonSubtextActive,
+      ]}>
+      Use what you have
+      </Text>
+    </TouchableOpacity>
+
+    <TouchableOpacity
+      style={[
+        styles.toggleButton,
+        styles.toggleButtonRight,
+        recommendationMode === 'history' && styles.toggleButtonActive,
+      ]}
+      onPress={() => {
+        setRecommendationMode('history');
+        loadHistoryRecipes();
+      }}
+      >
+      <Text style={[
+      styles.toggleButtonText,
+      recommendationMode === 'history' && styles.toggleButtonTextActive,
+      ]}>
+        📋 History Mode
+      </Text>
+      <Text style={[
+        styles.toggleButtonSubtext,
+        recommendationMode === 'history' && styles.toggleButtonSubtextActive,
+      ]}>
+      Based on past meals
+      </Text>
+    </TouchableOpacity>
+    </View>
 
       {/* Recipe List */}
       <ScrollView
@@ -230,13 +340,17 @@ export default function RecipesScreen() {
           <RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={['#4CAF50']} />
         }
       >
-        {recipes.length === 0 ? (
-          <View style={styles.emptyContainer}>
-            <Text style={styles.emptyText}>No recipes found</Text>
-            <Text style={styles.emptySubtext}>Try adjusting your search criteria</Text>
-          </View>
-        ) : (
-          recipes.map((recipe) => (
+    {(recommendationMode === 'pantry' ? recipes : historyRecipes).length === 0 ? (
+      <View style={styles.emptyContainer}>
+      <Text style={styles.emptyText}>No recipes found</Text>
+      <Text style={styles.emptySubtext}>
+        {recommendationMode === 'history'
+          ? 'Cook some recipes to get history-based recommendations'
+          : 'Try adjusting your search criteria'}
+      </Text>
+    </View>
+    ) : (
+     (recommendationMode === 'pantry' ? recipes : historyRecipes).map((recipe) => (
             <View key={recipe.id} style={styles.recipeCardWrapper}>
               <TouchableOpacity
                 key={recipe.id}
@@ -304,6 +418,52 @@ export default function RecipesScreen() {
 }
 
 const styles = StyleSheet.create({
+  toggleContainer: {
+  flexDirection: 'row',
+  marginHorizontal: 15,
+  marginTop: 15,
+  marginBottom: 5,
+  borderRadius: 12,
+  backgroundColor: '#e8f5e9',
+  padding: 4,
+  },
+  toggleButton: {
+  flex: 1,
+  paddingVertical: 10,
+  paddingHorizontal: 8,
+  alignItems: 'center',
+  borderRadius: 9,
+  },
+  toggleButtonLeft: {
+  marginRight: 2,
+  },
+  toggleButtonRight: {
+  marginLeft: 2,
+  },
+  toggleButtonActive: {
+  backgroundColor: '#4CAF50',
+  shadowColor: '#000',
+  shadowOffset: { width: 0, height: 1 },
+  shadowOpacity: 0.15,
+  shadowRadius: 3,
+  elevation: 2,
+  },
+  toggleButtonText: {
+  fontSize: 14,
+  fontWeight: '600',
+  color: '#4CAF50',
+  },
+  toggleButtonTextActive: {
+  color: '#fff',
+  },
+  toggleButtonSubtext: {
+  fontSize: 11,
+  color: '#81C784',
+  marginTop: 2,
+  },
+  toggleButtonSubtextActive: {
+  color: '#c8e6c9',
+  },
   container: {
     flex: 1,
     backgroundColor: '#FFFFFF',

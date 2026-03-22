@@ -254,7 +254,7 @@ export default function RecipeCardScreen() {
           body: JSON.stringify({ recipe_id: parseInt(recipeId) })
         });
       }
-      setIsFavorite(!isFavorite);
+      
     } catch (err) {
       console.error('Error toggling favorite:', err);
       Alert.alert("Error", "Could not update favorite.");

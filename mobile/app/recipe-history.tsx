@@ -6,7 +6,6 @@ assumes backend endpoint returns:
 { user_id, total, limit, offset, cards: [ { event_id, cooked_at, recipe: { id, title, image, ready_in_minutes, servings } } ] }
 */
 
-
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   View,

@@ -6,7 +6,7 @@ import dateutil.parser
 from sqlalchemy import func, or_
 import os
 import requests
-from app.services.background_jobs import update_recipe_scores_background_task
+from app.services.background_jobs import update_recipe_scores_background_task, update_recipe_history_background_task
 # Imports based on your project structure
 from db.rds_db import SessionLocal
 from db import models 
@@ -171,7 +171,7 @@ def add_to_pantry(request: PantryAddRequest, background_task: BackgroundTasks, d
     }
 
 @router.get("/user/{user_id}")
-def get_user_pantry(user_id: int, background_task:BackgroundTasks, db: Session = Depends(get_db)):
+def get_user_pantry(user_id: int, db: Session = Depends(get_db)):
 
     BASE = "https://spoonacular.com/cdn/ingredients_500x500/"
 
@@ -188,11 +188,6 @@ def get_user_pantry(user_id: int, background_task:BackgroundTasks, db: Session =
         if url.startswith("http"):
             return url
         return f"{BASE}{url}"
-    # NOTE: this is triggering the background task every time the page loads, not just when the pantry is updated
-    # Just for the sake of saving on API calls, I feel like we should only do this when the pantry is changed
-    # Also, if the alg doesn't see a change in the pantry, it shouldn't recompute the scores on the recipe page I feel like
-    logger.info("about to add recipe scoring to background_task thingy")
-    background_task.add_task(update_recipe_scores_background_task, user_id)
     return {
         "items": [
             {
@@ -357,13 +352,6 @@ def cook_recipe(recipeID: int, backgroundTask: BackgroundTasks, db: Session = De
     userID = token_data.user_id
     logger.info(f"Cooking Recipe {recipeID} for User {userID}")
     
-    # Log this cooked recipe into the DB
-    cooked_log = models.CookedRecipeEvent(
-        user_id=userID,
-        recipe_id=recipeID,
-        cooked_at=datetime.now(),
-    )
-    db.add(cooked_log)
     
     data = None
     if recipeID in MOCK_RECIPE_DB:
@@ -447,6 +435,9 @@ def cook_recipe(recipeID: int, backgroundTask: BackgroundTasks, db: Session = De
 
     # Re-score recipes for this user
     backgroundTask.add_task(update_recipe_scores_background_task, userID)
+    
+    # make history recommender call?
+    backgroundTask.add_task(update_recipe_history_background_task, userID, recipeID)
     
     if not removed_items_names:
         return {
