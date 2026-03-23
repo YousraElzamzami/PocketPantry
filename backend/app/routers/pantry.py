@@ -188,6 +188,29 @@ def get_user_pantry(user_id: int, db: Session = Depends(get_db)):
         if url.startswith("http"):
             return url
         return f"{BASE}{url}"
+    
+    
+    # Healthy habits section to help direct users in a nutritional sense (feedback from professor)
+    categories_present = set()
+    for i in items:
+        if i.category:
+            categories_present.add(i.category.lower())
+            
+    habits = []
+    if not items:
+        habits.append("🛒 Time for a grocery run to fill up your PocketPantry!")
+    else:
+        if "produce" not in categories_present:
+            habits.append("🍎 Consider stocking up on fresh produce!")
+        if "dairy" not in categories_present:
+            habits.append("🥛 Running low on dairy or calcium-rich items.")
+        if "grains" not in categories_present:
+            habits.append("🌾 Don't forget some healthy whole grains!")
+            
+        # If they have all the targeted categories
+        if not habits:
+            habits.append("🌟 Your pantry is looking wonderfully balanced!")
+    
     return {
         "items": [
             {
@@ -199,7 +222,8 @@ def get_user_pantry(user_id: int, db: Session = Depends(get_db)):
                 "category": i.category
             }
             for i in items
-        ]
+        ],
+        "healthy_habits": habits
     }
 
 @router.delete("/{pantry_item_id}")
