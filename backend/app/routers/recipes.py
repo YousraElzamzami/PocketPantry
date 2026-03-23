@@ -99,14 +99,39 @@ async def get_personalized_recipes(user_id: int,  db: Session = Depends(get_db))
     
     logger.info(f"Fetching personalized recipes for user {user_id}")
     
+    # Part 1: Match recipes from database first
+    from app.routers.recipe_matcher import match_recipes_from_db
+    
+    # Extract user preferences for DB matching
+    diets = [d.strip() for d in user_prefs.diet_type.split(',') if d.strip().lower() != 'none'] if user_prefs.diet_type else []
+    allergies = [a.strip() for a in user_prefs.allergy_type.split(',') if a.strip().lower() != 'none'] if user_prefs.allergy_type else []
+    cuisines = [c.strip() for c in user_prefs.favorite_cuisines.split(',') if c.strip().lower() != 'none'] if user_prefs.favorite_cuisines else []
+    disliked = [d.strip() for d in user_prefs.disliked_ingredients.split(',') if d.strip()] if user_prefs.disliked_ingredients else []
+    
+    logger.info("🔍 Part 1: Matching recipes from database...")
+    db_recipe_ids = match_recipes_from_db(
+        db=db,
+        dietary_restrictions=diets,
+        favorite_cuisines=cuisines,
+        allergies=allergies,
+        disliked_ingredients=disliked,
+        max_calories=user_prefs.max_calories,
+        limit=20  # Limit to 20 DB recipes for performance
+    )
+    
+    logger.info(f"✅ Found {len(db_recipe_ids)} matching recipes in database")
+    
+    # Part 2: Determine API call limit based on DB results
+    # If DB has matches: limit=5, else: limit=10
+    api_limit = 5 if len(db_recipe_ids) > 0 else 10
+    logger.info(f"📡 Part 2: Calling API with limit={api_limit} (DB had {len(db_recipe_ids)} matches)")
+    
     # Build query parameters based on user preferences
-    # Removed expensive flags (addRecipeInformation, addRecipeInstructions, addRecipeNutrition) for now to save onAPI costs
-    # We can still fetch these later in /user/{user_id}/recipes endpoint.
     params = {
         "instructionsRequired": "true",
         "ignorePantry": "false",
         "sort": "random",
-        "number": 10,
+        "number": api_limit,
         "apiKey": SPOONACULAR_API_KEY
     }
     
@@ -154,6 +179,8 @@ async def get_personalized_recipes(user_id: int,  db: Session = Depends(get_db))
     print(f"Parameters: {params}")
     print("="*80 + "\n")
     
+    api_recipe_ids = []
+    
     try:
         # Call Spoonacular API
         async with httpx.AsyncClient(timeout=25.0) as client:
@@ -169,42 +196,42 @@ async def get_personalized_recipes(user_id: int,  db: Session = Depends(get_db))
             if response.status_code != 200:
                 logger.error(f"Spoonacular API error: {response.text}")
                 
-                # If API limit reached (402), use mock data for testing
-                #if response.status_code == 402:
-                #    logger.warning("⚠️  API limit reached - using mock test data")
-                #    recipes = [
-                    #    {
-                    #        "id": r_id,
-                    #        "title": data["title"],
-                    #        "image": data.get("image", ""),
-                    #        "imageType": "jpg"
-                    #    }
-                        #for r_id, data in MOCK_RECIPE_DB.items()
-                    #]
-                    #recipes = [
-                        #{"id": 999001, "title": "Grilled Chicken with Roasted Vegetables"},
-                       # {"id": 999002, "title": "Creamy Tomato Pasta"},
-                      #  {"id": 999003, "title": "Asian Stir-Fry Bowl"},
-                       # {"id": 999004, "title": "Mediterranean Quinoa Salad"},
-                       # {"id": 999005, "title": "Chocolate Chip Banana Bread"}
-                   # ]
-                #else:
-                #    raise HTTPException(
-                #        status_code=response.status_code,
-                #        detail=f"Spoonacular API error: {response.text}"
-                #    )
+                # If API quota reached (402), only use DB recipes
+                if response.status_code == 402:
+                    logger.warning("⚠️  API quota reached - using only database recipes")
+                    if len(db_recipe_ids) == 0:
+                        raise HTTPException(
+                            status_code=503,
+                            detail="API quota reached and no matching recipes found in database. Please try again later."
+                        )
+                    # Continue with only DB recipes
+                else:
+                    raise HTTPException(
+                        status_code=response.status_code,
+                        detail=f"Spoonacular API error: {response.text}"
+                    )
             else:
                 data = response.json()
-                recipes = data.get('results', [])
-                logger.info(f"Retrieved {len(recipes)} personalized recipes") 
+                api_recipes = data.get('results', [])
+                api_recipe_ids = [recipe['id'] for recipe in api_recipes]
+                logger.info(f"✅ Retrieved {len(api_recipe_ids)} recipes from API")
             
-            # If no recipes found, log the full response for debugging
-            if len(recipes) == 0:
-                logger.warning(f"No recipes found! Full API response: {data}")
+            # STEP 3: Combine DB + API recipe IDs (remove duplicates)
+            all_recipe_ids = list(dict.fromkeys(db_recipe_ids + api_recipe_ids))  # Preserves order, removes duplicates
+            logger.info(f"📊 Total recipes: {len(all_recipe_ids)} (DB: {len(db_recipe_ids)}, API: {len(api_recipe_ids)})")
             
-            # Extract recipe IDs and join as comma-separated string
-            recipe_ids = [str(recipe['id']) for recipe in recipes]
-            recipe_ids_str = ','.join(recipe_ids)
+            if len(all_recipe_ids) == 0:
+                logger.warning("No recipes found from DB or API")
+                raise HTTPException(
+                    status_code=404,
+                    detail="No recipes found matching your preferences"
+                )
+            
+            # Convert to comma-separated string for storage
+            recipe_ids_str = ','.join(str(rid) for rid in all_recipe_ids)
+            
+            # Convert to expected response format
+            recipes = [{"id": rid} for rid in all_recipe_ids]
             
             # Check if user already has recipes saved
             existing = db.query(models.UserRecipe).filter(
@@ -223,18 +250,23 @@ async def get_personalized_recipes(user_id: int,  db: Session = Depends(get_db))
                 db.add(user_recipe)
             
             db.commit()
-            logger.info(f"✅ SUCCESS: Saved {len(recipes)} recipe IDs to user_recipe table: {recipe_ids_str}")
+            logger.info(f"✅ SUCCESS: Saved {len(all_recipe_ids)} recipe IDs to user_recipe table")
+            logger.info(f"  - DB recipes: {len(db_recipe_ids)}")
+            logger.info(f"  - API recipes: {len(api_recipe_ids)}")
+            logger.info(f"  - Total unique: {len(all_recipe_ids)}")
             logger.info(f"="*50)
             logger.info(f"GET /recipes/personalized/{user_id} - COMPLETE")
             logger.info(f"="*50)
-
+            
             # this could be another place to call the algorithm to run as a background task,
             # but it would need to happen after the stuff in this function has been completed
             
             return {
                 "user_id": user_id,
                 "recipes": recipes,
-                "count": len(recipes)
+                "count": len(recipes),
+                "db_count": len(db_recipe_ids),
+                "api_count": len(api_recipe_ids)
             }
             
     except httpx.TimeoutException:
@@ -345,7 +377,6 @@ def save_recipe_to_db(recipe_data: dict, db: Session):
         models.Recipe.recipe_id == recipe_id
     ).first()
     
-     # NOTE* this needs to now include cuisines when saving info about recipes 
     if existing_recipe:
         # Update existing recipe
         existing_recipe.title = recipe_data.get('title')
@@ -357,6 +388,8 @@ def save_recipe_to_db(recipe_data: dict, db: Session):
         existing_recipe.analyzed_instructions = recipe_data.get('analyzedInstructions')
         existing_recipe.extended_ingredients = recipe_data.get('extendedIngredients')
         existing_recipe.nutrition = recipe_data.get('nutrition')
+        existing_recipe.cuisines = recipe_data.get('cuisines')
+        existing_recipe.diets = recipe_data.get('diets')
         logger.info(f"Updated recipe {recipe_id} in database")
     else:
         # Create new recipe
@@ -370,7 +403,9 @@ def save_recipe_to_db(recipe_data: dict, db: Session):
             instructions=recipe_data.get('instructions'),
             analyzed_instructions=recipe_data.get('analyzedInstructions'),
             extended_ingredients=recipe_data.get('extendedIngredients'),
-            nutrition=recipe_data.get('nutrition')
+            nutrition=recipe_data.get('nutrition'),
+            cuisines=recipe_data.get('cuisines'),
+            diets=recipe_data.get('diets')
         )
         db.add(new_recipe)
         logger.info(f"Saved new recipe {recipe_id} to database")
