@@ -51,6 +51,19 @@ export default function HomeScreen() {
   // Pantry items for logged-in user
   const [expiringItems, setExpiringItems] = useState<Item[]>(pantryCache);
 
+  // Healthy habits rotation
+  const [habitMessages, setHabitMessages] = useState<string[]>([]);
+  const [currentMsgIndex, setCurrentMsgIndex] = useState(0);
+
+  // Rotate the message every 5 seconds
+  useEffect(() => {
+    if (habitMessages.length <= 1) return;
+    const interval = setInterval(() => {
+      setCurrentMsgIndex((prev) => (prev + 1) % habitMessages.length);
+    }, 5000);
+    return () => clearInterval(interval);
+  }, [habitMessages]);
+
   // Static recipes (placeholder until backend recommendations exist)
   const [suggestedRecipes] = useState<Recipe[]>([
     { id: 1, name: 'Strawberry Smoothie', matchRate: 95, time: '5 min' },
@@ -104,6 +117,11 @@ export default function HomeScreen() {
       if (response.ok) {
         const data = await response.json();
 
+        if (data.healthy_habits) {
+            setHabitMessages(data.healthy_habits);
+            setCurrentMsgIndex(0);
+        }
+
         const items: Item[] = data.items.map((item: any) => ({
           id: item.pantry_item_id,
           name: item.name,
@@ -122,12 +140,6 @@ export default function HomeScreen() {
     }
   };
 
-  // useEffect(() => {
-  //   if (user) {
-  //     loadPantryItems();
-  //     checkNotifications();
-  //   }
-  // }, [user]);
 
   useFocusEffect(
     React.useCallback(() => {
@@ -138,54 +150,6 @@ export default function HomeScreen() {
     }, [user])
   );
 
-  // const checkForExpiredItems = () => {
-  //   const expired = expiringItems.filter(item => item.daysLeft <= 0);
-
-  //   if (expired.length === 0) return;
-
-  //   setTimeout(() => {
-  //     // SCENARIO 1: Multiple Items Expired
-  //     if (expired.length > 1) {
-  //       const names = expired.map(i => i.name).join(", ");
-  //       Alert.alert(
-  //         `⚠️ ${expired.length} Items Expired!`,
-  //         `The following items have expired: ${names}.`,
-  //         [
-  //           { text: "Ignore", style: "cancel" },
-  //           {
-  //             text: "Cook Something 🍳",
-  //             onPress: () => router.push('/recipes')
-  //           },
-  //           {
-  //             text: "Remove All 🗑️", 
-  //             style: 'destructive',
-  //             onPress: () => handleBulkDelete(expired)
-  //           }
-  //         ]
-  //       );
-  //     } 
-  //     // SCENARIO 2: Single Item (Keep the original logic)
-  //     else {
-  //       const item = expired[0];
-  //       Alert.alert(
-  //         "⚠️ Item Expired!",
-  //         `Your ${item.name} has expired. What would you like to do?`,
-  //         [
-  //           { text: "Ignore", style: "cancel" },
-  //           {
-  //             text: "Cook it Now 🍳",
-  //             onPress: () => router.push('/recipes')
-  //           },
-  //           {
-  //             text: "Quick Remove 🗑️",
-  //             style: 'destructive',
-  //             onPress: () => handleRealDelete(item.id)
-  //           }
-  //         ]
-  //       );
-  //     }
-  //   }, 500);
-  // };
   const checkNotifications = async () => {
     if (!user) return;
 
@@ -364,6 +328,15 @@ export default function HomeScreen() {
           onAddManuallyPress={() => setIsModalVisible(true)}
         />
 
+        {/* --- HEALTHY HABIT BANNER --- */}
+        {habitMessages.length > 0 && (
+          <View style={styles.habitBanner}>
+            <Text style={styles.habitText}>
+              {habitMessages[currentMsgIndex]}
+            </Text>
+          </View>
+        )}
+
         <TouchableOpacity 
           style={{
             flexDirection: 'row', 
@@ -521,5 +494,23 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: '#059669',
     fontWeight: '500',
+  },
+  habitBanner: {
+    backgroundColor: '#FEF3C7',
+    paddingVertical: 12,
+    paddingHorizontal: 16,
+    borderRadius: 12,
+    marginTop: 10,
+    marginBottom: 10,
+    borderWidth: 1,
+    borderColor: '#FDE68A',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  habitText: {
+    color: '#B45309',
+    fontSize: 14,
+    fontWeight: '600',
+    textAlign: 'center',
   },
 });
