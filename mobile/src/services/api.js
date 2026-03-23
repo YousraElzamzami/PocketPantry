@@ -9,7 +9,7 @@
  * 
  * Your phone and Mac must be on the same WiFi network!
  */
-export const API_URL = "http://10.3.59.196:8000";
+export const API_URL = "http://10.0.2.2:8000";
 
 // For local development reference:
 // - iOS Simulator: use "http://localhost:8000"

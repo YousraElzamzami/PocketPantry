@@ -9,7 +9,10 @@ import {
   Alert,
   ActivityIndicator,
   Modal,
+  Platform,
+  StatusBar,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useAuth } from '../contexts/AuthContext';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -197,6 +200,18 @@ export default function PrefForm() {
     setShowCuisineDropdown(false);
   };
 
+  // Handle Enter key press for cuisine
+  const handleCuisineSubmit = () => {
+    // Only add if there are filtered results and the first one matches
+    if (filteredCuisines.length > 0) {
+      addCuisine(filteredCuisines[0]);
+    } else {
+      // Clear input if no valid match
+      setCurrentCuisine('');
+      setShowCuisineDropdown(false);
+    }
+  };
+
   // Remove cuisine
   const removeCuisine = (cuisine) => {
     setSelectedCuisines(selectedCuisines.filter(c => c !== cuisine));
@@ -327,9 +342,10 @@ export default function PrefForm() {
   };
 
   return (
-    <ScrollView style={styles.container}>
-      {/* Header */}
-      <View style={styles.header}>
+    <SafeAreaView style={styles.safeArea} edges={['top']}>
+      <ScrollView style={styles.container}>
+        {/* Header */}
+        <View style={styles.header}>
         <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
           <ChevronLeft color="#111827" size={24} />
         </TouchableOpacity>
@@ -401,9 +417,12 @@ export default function PrefForm() {
               <TextInput
                 style={styles.tagInput}
                 placeholder="Type to search cuisines..."
+                placeholderTextColor="#999"
                 value={currentCuisine}
                 onChangeText={handleCuisineChange}
                 onFocus={() => setShowCuisineDropdown(currentCuisine.length > 0)}
+                onSubmitEditing={handleCuisineSubmit}
+                returnKeyType="done"
               />
               {showCuisineDropdown && filteredCuisines.length > 0 && (
                 <View style={styles.dropdown}>
@@ -421,16 +440,18 @@ export default function PrefForm() {
                 </View>
               )}
             </View>
-            <View style={styles.tagsContainer}>
-              {selectedCuisines.map((cuisine, index) => (
-                <View key={index} style={styles.tag}>
-                  <Text style={styles.tagText}>{cuisine}</Text>
-                  <TouchableOpacity onPress={() => removeCuisine(cuisine)}>
-                    <Text style={styles.tagRemove}>×</Text>
-                  </TouchableOpacity>
-                </View>
-              ))}
-            </View>
+            {selectedCuisines.length > 0 && (
+              <View style={styles.tagsContainer}>
+                {selectedCuisines.map((cuisine, index) => (
+                  <View key={index} style={styles.tag}>
+                    <Text style={styles.tagText}>{cuisine}</Text>
+                    <TouchableOpacity onPress={() => removeCuisine(cuisine)}>
+                      <Text style={styles.tagRemove}>×</Text>
+                    </TouchableOpacity>
+                  </View>
+                ))}
+              </View>
+            )}
           </View>
 
           {/* Favorite Ingredients */}
@@ -568,24 +589,31 @@ export default function PrefForm() {
           </Text>
         </View>
       )}
-    </ScrollView>
+      </ScrollView>
+    </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
+  safeArea: {
+    flex: 1,
+    backgroundColor: '#FFFFFF',
+  },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: 20,
-    paddingVertical: 16,
+    paddingTop: Platform.OS === 'android' ? 16 : 12,
+    paddingBottom: 16,
     backgroundColor: '#FFFFFF',
     borderBottomWidth: 1,
     borderBottomColor: '#E5E7EB',
     marginBottom: 0,
   },
   backButton: {
-    padding: 4,
+    padding: 8,
+    zIndex: 10,
   },
   headerTitle: {
     fontSize: 18,
@@ -742,6 +770,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: 8,
+    marginTop: 12,
   },
   tag: {
     flexDirection: 'row',

@@ -8,10 +8,11 @@ import {
     ScrollView,
     Image,
     ActivityIndicator,
-    SafeAreaView,
     RefreshControl,
-    Alert
+    Alert,
+    Platform
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { Camera, Plus } from 'lucide-react-native';
 import { useAuth } from '../src/contexts/AuthContext';
 import BottomNav from '../src/components/BottomNav';
@@ -166,7 +167,7 @@ export default function PantryScreen() {
         .sort((a, b) => a.daysLeft - b.daysLeft);
 
     return (
-        <SafeAreaView style={styles.container}>
+        <SafeAreaView style={styles.container} edges={['top']}>
             <View style={styles.topBarWrapper}>
                 <View style={styles.topRow}>
                     <TouchableOpacity
@@ -322,14 +323,14 @@ export default function PantryScreen() {
 const styles = StyleSheet.create({
     container: {
         flex: 1,
-        backgroundColor: '#F9FAFB',
+        backgroundColor: '#FFFFFF',
     },
 
     topBarWrapper: {
         paddingHorizontal: 20,
-        paddingTop: 10,
-        paddingBottom: 4,
-        backgroundColor: '#F9FAFB'
+        paddingTop: 16,
+        paddingBottom: 12,
+        backgroundColor: '#FFFFFF'
     },
 
     topRow: {
@@ -341,6 +342,10 @@ const styles = StyleSheet.create({
 
     iconButton: {
         padding: 10,
+        minWidth: 44,
+        minHeight: 44,
+        justifyContent: 'center',
+        alignItems: 'center',
         borderWidth: 1,
         borderColor: '#059669',
         borderRadius: 10,
