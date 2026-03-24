@@ -40,6 +40,8 @@ class UserPreferences(BaseModel):
 class UserPreferencesResponse(BaseModel):
     message: str
     preferences: UserPreferences
+    db_matched_recipes: Optional[int] = 0
+    recipe_ids: list[int] = []
 
 # User Update schema
 class UserUpdate(BaseModel):

@@ -4,6 +4,7 @@ from sqlalchemy.orm import Session
 from app.schemas import UserCreate, UserOut, UserPreferences, UserPreferencesResponse, UserUpdate
 from app.dependencies import get_db
 from app.routers.auth_helpers import get_password_hash, decode_token
+from app.routers.recipe_matcher import match_recipes_from_db, get_matching_recipe_count
 from db import models
 
 router = APIRouter(prefix="/users", tags=["users"])
@@ -185,9 +186,33 @@ def save_user_preferences(preferences: UserPreferences, db: Session = Depends(ge
     db.commit()
     db.refresh(temp_prefs)
 
+    # Match recipes from database based on user preferences
+    try:
+        matching_recipe_ids = match_recipes_from_db(
+            db=db,
+            dietary_restrictions=preferences.dietary_restrictions,
+            favorite_cuisines=preferences.favorite_cuisines,
+            allergies=preferences.allergies,
+            disliked_ingredients=preferences.disliked_ingredients,
+            max_calories=preferences.max_calories,
+            limit=100
+        )
+        
+        matching_count = len(matching_recipe_ids)
+        print(f"✓ Found {matching_count} matching recipes in database")
+        
+        if matching_recipe_ids:
+            print(f"  Sample recipe IDs: {matching_recipe_ids[:5]}")
+    except Exception as e:
+        print(f"⚠️  Error matching recipes from database: {e}")
+        matching_recipe_ids = []
+        matching_count = 0
+
     return {
         "message": f"Preferences saved successfully to temp table (User ID: {temp_prefs.user_id})",
-        "preferences": preferences
+        "preferences": preferences,
+        "db_matched_recipes": matching_count,
+        "recipe_ids": matching_recipe_ids[:20] if matching_recipe_ids else []
     }
 
 @router.get("/preferences/{user_id}")
