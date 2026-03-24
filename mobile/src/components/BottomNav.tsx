@@ -1,16 +1,24 @@
 import React from 'react';
-import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
+import { View, Text, TouchableOpacity, StyleSheet, Platform } from 'react-native';
 import { Home, Package, ChefHat, User } from 'lucide-react-native';
 import { useRouter, usePathname } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context'; 
 
 export default function BottomNav() {
   const router = useRouter();
   const pathname = usePathname();
+  const insets = useSafeAreaInsets();
 
   const isActive = (route: string) => pathname === route;
 
   return (
-    <View style={styles.bottomNav}>
+    // So the orientation adjusts based on the device
+    <View style={[
+    styles.bottomNav,
+    {
+      paddingBottom: Platform.OS === 'ios' ? Math.max(insets.bottom, 12) : 25, 
+    },
+  ]}>
       <TouchableOpacity style={styles.navItem} onPress={() => router.replace('/home')}>
         <View style={isActive('/home') ? styles.navIconActive : styles.navIconInactive}>
           <Home color={isActive('/home') ? '#059669' : '#9CA3AF'} size={20} />
@@ -47,7 +55,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF',
     flexDirection: 'row',
     justifyContent: 'space-around',
-    paddingVertical: 8,
+    paddingTop: 8,
     paddingHorizontal: 16,
     borderTopWidth: 1,
     borderTopColor: '#E5E7EB',

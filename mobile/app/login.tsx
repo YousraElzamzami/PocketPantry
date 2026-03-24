@@ -54,7 +54,7 @@ export default function LoginScreen() {
             email: userData.email,
           }, data.access_token);
 
-          Alert.alert('Login successful!', `Welcome back, ${userData.username}!`);
+          //Alert.alert('Login successful!', `Welcome back, ${userData.username}!`);
           // Check if user has saved preferences
           if (!userData.has_preferences) {
             console.log("No preferences found — sending user to preferences form");

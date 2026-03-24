@@ -30,6 +30,9 @@ export default function PantryScreen() {
     const [pantry, setPantry] = useState([]);
     const [search, setSearch] = useState('');
     const [filter, setFilter] = useState('All');
+    const handleCategoryPress = (category: string) => {
+  setFilter(prev => (prev === category ? 'All' : category));
+};
     const [loading, setLoading] = useState(true);
     const [refreshing, setRefreshing] = useState(false);
     const [isModalVisible, setIsModalVisible] = useState(false);
@@ -197,14 +200,14 @@ export default function PantryScreen() {
                     style={{ marginBottom: 8 }}
                     contentContainerStyle={styles.filterRow}
                 >
-                    {['Dairy', 'Produce', 'Meat', 'Seafood', 'Grains', 'Pantry Staples', 'Snacks', 'Beverages', 'Frozen', 'Other'].map(cat => (
+                    {['All', 'Dairy', 'Produce', 'Meat', 'Seafood', 'Grains', 'Pantry Staples', 'Snacks', 'Beverages', 'Frozen', 'Other'].map(cat => (
                         <TouchableOpacity
                             key={cat}
                             style={[
                                 styles.filterChip,
                                 filter === cat && styles.filterChipActive
                             ]}
-                            onPress={() => setFilter(cat)}
+                            onPress={() => handleCategoryPress(cat)}
                         >
                             <Text
                                 style={[

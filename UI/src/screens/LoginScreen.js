@@ -29,7 +29,7 @@ export default function LoginScreen({ navigation }) {
       const data = await response.json();
 
       if (response.ok) {
-        Alert.alert('Login successful!');
+        //Alert.alert('Login successful!');
         console.log('JWT token:', data.access_token);
         // TODO: store in AsyncStorage & navigate to Home
         navigation.navigate('Home');
