@@ -3,7 +3,13 @@ from sqlalchemy import desc
 from db import models
 from fastapi import HTTPException
 import os, httpx
+""" 
+ 3/24/36 Demo 4 File
+ I worked on this file by myself, and used generative AI to help me debug some of 
+ the issues I ran into about integrating this feature as an asynchronous function in our app to prevent the usage of this function
+ from blocking our mobile application's UI thread. 
 
+ """
 # cuisine based recommendations 
 # get the cuisines of these previously cooked recipes (this will be stored in the database)
 # make a set of the cuisines
