@@ -1,3 +1,7 @@
+
+// Demo 4 - Yousra Elzamzami 
+// I contributed to this file by myself. 
+
 import React, { useState, useEffect, useRef } from 'react';
 import {
   View,
