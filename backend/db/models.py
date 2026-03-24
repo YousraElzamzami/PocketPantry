@@ -96,6 +96,8 @@ class Recipe(Base):
     analyzed_instructions = Column(JSONB)
     extended_ingredients = Column(JSONB)
     nutrition = Column(JSONB)
+    cuisines = Column(JSONB)
+    diets = Column(JSONB)
     
     ingredients = relationship("RecipeIngredients", back_populates="recipe")
     cooked_recipe_events = relationship("CookedRecipeEvent", back_populates="recipe")

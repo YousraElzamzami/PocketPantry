@@ -7,8 +7,11 @@ import {
   ScrollView,
   ActivityIndicator,
   Image,
-  TouchableOpacity, Alert
+  TouchableOpacity,
+  Alert,
+  Platform
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { API_URL } from '../src/services/api';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -44,6 +47,7 @@ export default function RecipeCardScreen() {
   const [isFavorite, setIsFavorite] = useState(false);
   const [pantryIds, setPantryIds] = useState<Set<number>>(new Set());
   const [groceryIds, setGroceryIds] = useState<Set<number>>(new Set());
+  const [isAddingAll, setIsAddingAll] = useState(false);
   useEffect(() => {
     loadRecipeDetail();
   }, [recipeId]);
@@ -118,6 +122,66 @@ export default function RecipeCardScreen() {
     } catch (err) {
       console.error('Error adding to grocery list:', err);
       Alert.alert('Error', 'Could not add item to grocery list.');
+    }
+  };
+
+  const addAllToGroceryList = async () => {
+    const token = await AsyncStorage.getItem('userToken');
+    if (!token) {
+      Alert.alert('Error', 'Please log in to add items to your grocery list.');
+      return;
+    }
+
+    if (!recipe?.extendedIngredients || recipe.extendedIngredients.length === 0) {
+      Alert.alert('Error', 'No ingredients to add.');
+      return;
+    }
+
+    // Filter out ingredients already in pantry or grocery list
+    const ingredientsToAdd = recipe.extendedIngredients.filter(
+      (ingredient: any) => 
+        ingredient.id && 
+        !pantryIds.has(ingredient.id) && 
+        !groceryIds.has(ingredient.id)
+    );
+
+    if (ingredientsToAdd.length === 0) {
+      Alert.alert('All Ingredients Already Added', 'All ingredients are already in your pantry or grocery list.');
+      return;
+    }
+
+    setIsAddingAll(true);
+
+    try {
+      let successCount = 0;
+      const newGroceryIds = new Set(groceryIds);
+
+      for (const ingredient of ingredientsToAdd) {
+        const response = await fetch(`${API_URL}/grocery-list`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${token}`
+          },
+          body: JSON.stringify({
+            item_id: ingredient.id,
+            item_name: ingredient.name || ingredient.original
+          })
+        });
+
+        if (response.ok) {
+          successCount++;
+          newGroceryIds.add(ingredient.id);
+        }
+      }
+
+      setGroceryIds(newGroceryIds);
+      Alert.alert('Success!', `Added ${successCount} ingredient${successCount !== 1 ? 's' : ''} to grocery list.`);
+    } catch (err) {
+      console.error('Error adding all to grocery list:', err);
+      Alert.alert('Error', 'Could not add all items to grocery list.');
+    } finally {
+      setIsAddingAll(false);
     }
   };
 
@@ -209,6 +273,9 @@ export default function RecipeCardScreen() {
         );
       }
 
+      // 4. Refresh pantry ingredient status to update UI
+      await checkPantryIngredients();
+
     } catch (error: any) {
       console.error('Cook error:', error);
       if (error.name === 'AbortError') {
@@ -277,8 +344,7 @@ export default function RecipeCardScreen() {
   }
 
   return (
-    <View style={styles.container}>
-      {/* Header */}
+    <SafeAreaView style={styles.safeArea} edges={['top']}>
       <View style={styles.header}>
         <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
           <Text style={styles.backButtonText}>← Back</Text>
@@ -346,7 +412,23 @@ export default function RecipeCardScreen() {
           {/* Ingredients */}
           {recipe.extendedIngredients && recipe.extendedIngredients.length > 0 && (
             <View style={styles.section}>
-              <Text style={styles.sectionTitle}>Ingredients</Text>
+              <View style={styles.sectionHeader}>
+                <Text style={styles.sectionTitle}>Ingredients</Text>
+                <TouchableOpacity 
+                  style={[styles.addAllButton, isAddingAll && styles.addAllButtonDisabled]}
+                  onPress={addAllToGroceryList}
+                  disabled={isAddingAll}
+                >
+                  {isAddingAll ? (
+                    <ActivityIndicator size="small" color="#4CAF50" />
+                  ) : (
+                    <ShoppingCart color="#4CAF50" size={16} />
+                  )}
+                  <Text style={styles.addAllButtonText}>
+                    {isAddingAll ? 'Adding...' : 'Add All'}
+                  </Text>
+                </TouchableOpacity>
+              </View>
               {recipe.extendedIngredients.map((ingredient: any, index: number) => {
                 const inPantry = ingredient.id && pantryIds.has(ingredient.id);
                 const inGrocery = ingredient.id && groceryIds.has(ingredient.id);
@@ -415,11 +497,15 @@ export default function RecipeCardScreen() {
           onConfirm={handleCookAction}
         />
       )}
-    </View>
+    </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
+  safeArea: {
+    flex: 1,
+    backgroundColor: '#FFFFFF',
+  },
   container: {
     flex: 1,
     backgroundColor: '#f5f5f5',
@@ -432,15 +518,15 @@ const styles = StyleSheet.create({
     padding: 20,
   },
   header: {
-    paddingTop: 60,
+    paddingTop: 10,
     paddingHorizontal: 20,
     paddingBottom: 15,
     backgroundColor: '#fff',
     borderBottomWidth: 1,
     borderBottomColor: '#e0e0e0',
-    flexDirection: 'row',          // ADD
-    justifyContent: 'space-between', // ADD
-    alignItems: 'center',          // ADD
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
   },
   heartButton: {
     backgroundColor: 'white',
@@ -549,11 +635,33 @@ const styles = StyleSheet.create({
     shadowRadius: 4,
     elevation: 3,
   },
+  sectionHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 15,
+  },
   sectionTitle: {
     fontSize: 18,
     fontWeight: 'bold',
     color: '#333',
-    marginBottom: 15,
+  },
+  addAllButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#E8F5E9',
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 8,
+    gap: 6,
+  },
+  addAllButtonDisabled: {
+    opacity: 0.6,
+  },
+  addAllButtonText: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#4CAF50',
   },
   ingredientItem: {
     flexDirection: 'row',
