@@ -1,7 +1,5 @@
-"""
-Recipe matching utilities for efficiently finding recipes that match user preferences.
-Uses PostgreSQL JSONB operators for optimal performance.
-"""
+# Complete the entire file myslef - Mena (as of 3/24)
+
 
 from sqlalchemy.orm import Session
 from sqlalchemy import and_, or_, func, cast
@@ -23,23 +21,8 @@ def match_recipes_from_db(
     limit: int = 100
 ) -> List[int]:
     """
-    Efficiently query the database for recipes matching user preferences.
-    
-    Uses PostgreSQL JSONB containment operators for fast filtering:
-    - @> checks if left JSONB contains right JSONB
-    - ?| checks if any array element exists in JSONB array
-    
-    Args:
-        db: Database session
-        dietary_restrictions: List of diet types (e.g., ["vegan", "gluten free"])
-        favorite_cuisines: List of preferred cuisines (e.g., ["italian", "mexican"])
-        allergies: List of allergens to avoid (e.g., ["dairy", "nuts"])
-        disliked_ingredients: List of ingredient names to avoid
-        max_calories: Maximum calories per serving
-        limit: Maximum number of recipes to return
-    
-    Returns:
-        List of recipe IDs that match the criteria
+    Purpose: Efficiently query the database for recipes matching user preferences
+    Returns: List of recipe IDs that match the criteria
     """
     
     query = db.query(models.Recipe.recipe_id)
@@ -131,16 +114,9 @@ def get_matching_recipe_count(
     favorite_cuisines: List[str] = None,
 ) -> int:
     """
-    Get count of recipes matching user preferences without loading full data.
+    Purpose: Get count of recipes matching user preferences without loading full data.
     Useful for determining if API call is needed.
-    
-    Args:
-        db: Database session
-        dietary_restrictions: List of diet types
-        favorite_cuisines: List of preferred cuisines
-    
-    Returns:
-        Count of matching recipes
+    Returns: Count of matching recipes
     """
     
     query = db.query(func.count(models.Recipe.recipe_id))
