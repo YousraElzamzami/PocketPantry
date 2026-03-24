@@ -87,6 +87,9 @@ async def parse_receipt(file: UploadFile = File(...), db: Session = Depends(get_
             print(f"Gemini Error: {e}")
             raise HTTPException(status_code=500, detail=f"Failed to analyze receipt: {str(e)}")
         
+    else:
+        print("No Gemini Key")
+        
     #Fallback self managed parser
     if not receipt_items:
         print("Initiating Fallback Local OCR...")
@@ -99,14 +102,18 @@ async def parse_receipt(file: UploadFile = File(...), db: Session = Depends(get_
             
             # Heuristics
             lines = raw_text.split('\n')
-            ignore_words = ['tax', 'total', 'cash', 'change', 'visa', 'mastercard', 'subtotal', 'balance', 'amount', 'due', 'paid', 'store', 'receipt']
+            ignore_words = {
+                'tax', 'total', 'cash', 'change', 'visa', 'mastercard', 'master', 'amex',
+                'subtotal', 'balance', 'amount', 'due', 'paid', 'store', 'receipt',
+                'purchase', 'purchased', 'item', 'items', 'payment', 'method', 'card', 
+                'contactless', 'units', 'sold', 'bag', 'auth', 'appr', 'save', 'discount', 
+                'coupon', 'www', 'com', 'org', 'net', 'rd', 'road', 'st', 'street', 'ave', 'avenue', 'blvd', 'dr', 'drive', 
+                'ln', 'lane', 'hwy', 'highway', 'corner', 'plaza', 'mall', 'center', 
+                'ste', 'suite', 'pkwy'
+            }
             
             for line in lines:
                 clean_line = line.strip().lower()
-                
-                # Skip empty lines
-                if not clean_line:
-                    continue
                     
                 # Skip lines containing financial words
                 if any(bad_word in clean_line for bad_word in ignore_words):
@@ -115,8 +122,25 @@ async def parse_receipt(file: UploadFile = File(...), db: Session = Depends(get_
                 # Regex: Remove numbers, dollar signs, decimals, and weird symbols: "1  APPLES  $1.99" -> "APPLES"
                 clean_line = re.sub(r'[\d\$\.\,\%\#\@\!\*]', '', clean_line).strip()
                 
-                if len(clean_line) > 2:
-                    # Title case it so it looks nice (e.g., "apples" -> "Apples")
+                # Clean up any extra spaces left behind by the regex
+                clean_line = " ".join(clean_line.split())
+                
+                # Skip empty lines
+                if not clean_line:
+                    continue
+                
+                words_in_line = clean_line.split()
+                
+                #Skip if the line contains any of our ignore words
+                if any(bad_word in words_in_line for bad_word in ignore_words):
+                    continue
+                    
+                # Skip if it's too long (grocery items are rarely more than 4 words, addresses are longer)
+                if len(words_in_line) > 4:
+                    continue
+                    
+                # Skip random 1, 2, or 3 letter OCR glitches (like "Ptl", "F")
+                if len(clean_line) > 3:
                     receipt_items.append(clean_line.title())
                     
             print("Local OCR parse complete!")

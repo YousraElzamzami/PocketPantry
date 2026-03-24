@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, ScrollView, Alert, ActivityIndicator, Image } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import { useRouter } from 'expo-router';
-import { Camera, Image as ImageIcon, Check, X, ArrowLeft } from 'lucide-react-native';
+import { Camera, Image as ImageIcon, Check, X, ArrowLeft, Trash2 } from 'lucide-react-native';
 import { API_URL } from '../src/services/api'; // Make sure this path matches your project
 import { useAuth } from '../src/contexts/AuthContext'; // Make sure this path matches
 
@@ -19,6 +19,10 @@ export default function ReceiptScreen() {
   const [loadingText, setLoadingText] = useState('');
   const [items, setItems] = useState<ReceiptItem[]>([]);
   const [selectedImage, setSelectedImage] = useState<string | null>(null);
+
+  const handleRemoveItem = (indexToRemove: number) => {
+    setItems(prevItems => prevItems.filter((_, index) => index !== indexToRemove));
+  };
 
   // 1. Pick Image (Gallery/Screenshot)
   const pickImage = async () => {
@@ -231,8 +235,14 @@ export default function ReceiptScreen() {
                                  '🆕 New Item'}
                             </Text>
                         </View>
-                        <Check color="green" size={20} />
+                        <TouchableOpacity 
+                            onPress={() => handleRemoveItem(index)}
+                            style={{ padding: 8, backgroundColor: '#FEE2E2', borderRadius: 8 }}
+                        >
+                            <Trash2 color="#EF4444" size={20} />
+                        </TouchableOpacity>
                     </View>
+
                 ))}
 
                 <TouchableOpacity style={styles.addAllBtn} onPress={handleAddAll}>
