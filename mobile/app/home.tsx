@@ -10,7 +10,7 @@ import {
   Platform,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Bell, ChefHat, MapPin, FileText } from 'lucide-react-native';
+import { Bell, ChefHat, MapPin, FileText, History} from 'lucide-react-native';
 import { useAuth } from '../src/contexts/AuthContext';
 import { useRouter } from 'expo-router';
 

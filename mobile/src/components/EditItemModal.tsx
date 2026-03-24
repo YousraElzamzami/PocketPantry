@@ -1,3 +1,7 @@
+
+// Demo 4 - Yousra Elzamzami 
+// I contributed to this file by myself. 
+
 import React, { useState, useEffect, useRef } from 'react';
 import {
   View,
@@ -29,7 +33,7 @@ export default function EditItemModal({ visible, onClose, item, onSave, onDelete
   const [category, setCategory] = useState('');
   const [showDatePicker, setShowDatePicker] = useState(false);
 
-  const categories = ['Dairy', 'Produce', 'Meat', 'Grains', 'Snacks', 'Beverages', 'Other'];
+  const categories = ['Dairy', 'Produce', 'Meat', 'Seafood', 'Grains', 'Pantry Staples', 'Snacks', 'Beverages', 'Frozen', 'Other'];
 
   const [suggestions, setSuggestions] = useState([]);
   const [showSuggestions, setShowSuggestions] = useState(false);
