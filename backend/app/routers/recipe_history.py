@@ -75,6 +75,41 @@ def get_recipe_history(
     }
 
 
+@router.get("/{user_id}/recipe/{recipe_id}")
+def get_recipe_cooking_history(
+    user_id: int,
+    recipe_id: int,
+    db: Session = Depends(get_db)
+):
+    """
+    Returns all the times a specific recipe has been cooked by this user.
+    """
+    events = (
+        db.query(models.CookedRecipeEvent)
+        .filter(
+            models.CookedRecipeEvent.user_id == user_id,
+            models.CookedRecipeEvent.recipe_id == recipe_id
+        )
+        .order_by(desc(models.CookedRecipeEvent.cooked_at))
+        .all()
+    )
+
+    history = []
+    for e in events:
+        history.append({
+            "event_id": e.id,
+            "cooked_at": e.cooked_at,
+            "recipe_id": e.recipe_id
+        })
+
+    return {
+        "user_id": user_id,
+        "recipe_id": recipe_id,
+        "history": history,
+        "total_times_cooked": len(history)
+    }
+
+
 @router.get("/{user_id}/counts")
 def get_cooked_counts(
     user_id: int,

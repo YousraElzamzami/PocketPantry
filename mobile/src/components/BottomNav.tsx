@@ -1,15 +1,33 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet, Platform } from 'react-native';
-import { Home, Package, ChefHat, User } from 'lucide-react-native';
+import { Home, Package, ChefHat, User, Plus } from 'lucide-react-native';
 import { useRouter, usePathname } from 'expo-router';
-import { useSafeAreaInsets } from 'react-native-safe-area-context'; 
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import QuickActionModal from './QuickActionModal'; 
 
 export default function BottomNav() {
   const router = useRouter();
   const pathname = usePathname();
   const insets = useSafeAreaInsets();
+  const [showQuickActions, setShowQuickActions] = useState(false);
 
   const isActive = (route: string) => pathname === route;
+
+  const handleScanBarcode = () => {
+    setShowQuickActions(false);
+    router.push('/scanner');
+  };
+
+  const handleScanReceipt = () => {
+    setShowQuickActions(false);
+    router.push('/receipts' as any);
+  };
+
+  const handleManualAdd = () => {
+    setShowQuickActions(false);
+    // Navigate to home with parameter to trigger add modal
+    router.push('/home?openAddModal=true');
+  };
 
   return (
     // So the orientation adjusts based on the device
@@ -20,32 +38,40 @@ export default function BottomNav() {
     },
   ]}>
       <TouchableOpacity style={styles.navItem} onPress={() => router.replace('/home')}>
-        <View style={isActive('/home') ? styles.navIconActive : styles.navIconInactive}>
-          <Home color={isActive('/home') ? '#059669' : '#9CA3AF'} size={20} />
-        </View>
-        <Text style={isActive('/home') ? styles.navTextActive : styles.navTextInactive}>Home</Text>
+        <Home color={isActive('/home') ? '#059669' : '#9CA3AF'} size={24} />
+        <Text style={[styles.navText, isActive('/home') && styles.activeText]}>Home</Text>
       </TouchableOpacity>
-      <TouchableOpacity style={styles.navItem}
-        onPress={() => router.replace('/pantry')} >
-        <View style={isActive('/pantry') ? styles.navIconActive : styles.navIconInactive}>
-          <Package color={isActive('/pantry') ? '#059669' : '#9CA3AF'} size={20} />
-        </View>
-        <Text style={isActive('/pantry') ? styles.navTextActive : styles.navTextInactive}>
-          My Pantry
-        </Text>
+
+      <TouchableOpacity style={styles.navItem} onPress={() => router.replace('/pantry')}>
+        <Package color={isActive('/pantry') ? '#059669' : '#9CA3AF'} size={24} />
+        <Text style={[styles.navText, isActive('/pantry') && styles.activeText]}>Pantry</Text>
       </TouchableOpacity>
+
+      {/* Centered Plus Button */}
+      <TouchableOpacity 
+        style={styles.plusButton} 
+        onPress={() => setShowQuickActions(true)}
+      >
+        <Plus color="#FFFFFF" size={28} strokeWidth={2.5} />
+      </TouchableOpacity>
+
       <TouchableOpacity style={styles.navItem} onPress={() => router.replace('/recipes')}>
-        <View style={isActive('/recipes') ? styles.navIconActive : styles.navIconInactive}>
-          <ChefHat color={isActive('/recipes') ? '#059669' : '#9CA3AF'} size={20} />
-        </View>
-        <Text style={isActive('/recipes') ? styles.navTextActive : styles.navTextInactive}>Recipes</Text>
+        <ChefHat color={isActive('/recipes') ? '#059669' : '#9CA3AF'} size={24} />
+        <Text style={[styles.navText, isActive('/recipes') && styles.activeText]}>Recipes</Text>
       </TouchableOpacity>
+
       <TouchableOpacity style={styles.navItem} onPress={() => router.replace('/profile')}>
-        <View style={isActive('/profile') ? styles.navIconActive : styles.navIconInactive}>
-          <User color={isActive('/profile') ? '#059669' : '#9CA3AF'} size={20} />
-        </View>
-        <Text style={isActive('/profile') ? styles.navTextActive : styles.navTextInactive}>Profile</Text>
+        <User color={isActive('/profile') ? '#059669' : '#9CA3AF'} size={24} />
+        <Text style={[styles.navText, isActive('/profile') && styles.activeText]}>Profile</Text>
       </TouchableOpacity>
+      
+      <QuickActionModal
+        visible={showQuickActions}
+        onClose={() => setShowQuickActions(false)}
+        onScanBarcode={handleScanBarcode}
+        onScanReceipt={handleScanReceipt}
+        onManualAdd={handleManualAdd}
+      />
     </View>
   );
 }
@@ -70,28 +96,33 @@ const styles = StyleSheet.create({
     gap: 4,
     paddingVertical: 4,
   },
-  navIconActive: {
-    width: 40,
-    height: 40,
-    backgroundColor: '#D1FAE5',
-    borderRadius: 20,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  navIconInactive: {
-    width: 40,
-    height: 40,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  navTextActive: {
-    fontSize: 11,
-    fontWeight: '500',
-    color: '#059669',
-  },
-  navTextInactive: {
-    fontSize: 11,
-    fontWeight: '500',
+  navText: {
+    fontSize: 12,
     color: '#9CA3AF',
+    marginTop: 4,
+  },
+  activeText: {
+    color: '#059669',
+    fontWeight: '600',
+  },
+  centerButton: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: -20,
+  },
+  plusButton: {
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    backgroundColor: '#059669',
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.3,
+    shadowRadius: 8,
+    elevation: 8,
+    borderWidth: 4,
+    borderColor: '#FFFFFF',
   },
 });

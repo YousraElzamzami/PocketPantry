@@ -49,14 +49,12 @@ def check_user_expirations(user_id: int, db: Session = Depends(get_db)):
         for item in expired_items
     ]
     
-    names_list = [x["name"] for x in alert_data]
-    
     #multiple vs plural
-    if len(alert_data) == 1:
-        msg = f"Your {names_list[0]} has expired. What would you like to do?"
+    count = len(alert_data)
+    if count == 1:
+        msg = f"You have 1 item that has expired. What would you like to do?"
     else:
-        names_str = ", ".join(names_list)
-        msg = f"The following items have expired: {names_str}."
+        msg = f"You have {count} items that have expired. What would you like to do?"
 
     return {
         "has_alert": True,

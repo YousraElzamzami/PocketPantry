@@ -13,6 +13,8 @@ interface AuthContextType {
   setUser: (user: User | null, token?: string | null) => void;
   logout: () => Promise<void>;
   isLoading: boolean;
+  hasSeenWelcome: boolean;
+  setHasSeenWelcome: (seen: boolean) => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -21,6 +23,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUserState] = useState<User | null>(null);
   const [token, setTokenState] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [hasSeenWelcome, setHasSeenWelcomeState] = useState(false);
 
   // Load user from storage on mount
   useEffect(() => {
@@ -31,11 +34,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     try {
       const userJson = await AsyncStorage.getItem('user');
       const storedToken = await AsyncStorage.getItem('userToken');
+      const welcomeSeen = await AsyncStorage.getItem('hasSeenWelcome');
       if (userJson) {
         setUserState(JSON.parse(userJson));
       }
       if (storedToken) {
         setTokenState(storedToken);
+      }
+      if (welcomeSeen === 'true') {
+        setHasSeenWelcomeState(true);
       }
     } catch (error) {
       console.error('Error loading user:', error);
@@ -68,6 +75,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
+  const setHasSeenWelcome = async (seen: boolean) => {
+    try {
+      await AsyncStorage.setItem('hasSeenWelcome', seen.toString());
+      setHasSeenWelcomeState(seen);
+    } catch (error) {
+      console.error('Error saving welcome flag:', error);
+    }
+  };
+
   const logout = async () => {
     try {
       await AsyncStorage.removeItem('user');
@@ -80,7 +96,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   return (
-    <AuthContext.Provider value={{ user, token, setUser, logout, isLoading }}>
+    <AuthContext.Provider value={{ user, token, setUser, logout, isLoading, hasSeenWelcome, setHasSeenWelcome }}>
       {children}
     </AuthContext.Provider>
   );

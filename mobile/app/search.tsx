@@ -17,6 +17,7 @@ import {
 import { useRouter } from 'expo-router';
 import { useAuth } from '../src/contexts/AuthContext';
 import { API_URL } from '../src/services/api';
+import { ChevronLeft } from 'lucide-react-native';
 
 interface Recipe {
     id: number;
@@ -34,6 +35,16 @@ export default function SearchScreen() {
     const [error, setError] = useState('');
     const router = useRouter();
     const { user } = useAuth();
+    const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
+
+    const categories = [
+        { name: 'Asian', emoji: '🍜' },
+        { name: 'Italian', emoji: '🍝' },
+        { name: 'Mexican', emoji: '🌮' },
+        { name: 'Dessert', emoji: '🍰' },
+        { name: 'Healthy', emoji: '🥗' },
+        { name: 'Quick', emoji: '⚡' },
+    ];
 
     const searchRecipes = async () => {
         if (!query.trim()) {
@@ -99,7 +110,34 @@ export default function SearchScreen() {
                     <View style={styles.flex}>
                         {/* Header */}
                         <View style={styles.header}>
+                            <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
+                                <ChevronLeft color="#059669" size={24} />
+                            </TouchableOpacity>
                             <Text style={styles.headerTitle}>Search Recipes</Text>
+                            <View style={{ width: 24 }} />
+                        </View>
+
+                        {/* Category Bubbles */}
+                        <View style={styles.categoriesContainer}>
+                            {categories.map((category) => (
+                                <TouchableOpacity
+                                    key={category.name}
+                                    style={[
+                                        styles.categoryBubble,
+                                        selectedCategory === category.name && styles.categoryBubbleActive,
+                                    ]}
+                                    onPress={() => {
+                                        setSelectedCategory(selectedCategory === category.name ? null : category.name);
+                                        setQuery(selectedCategory === category.name ? '' : category.name);
+                                    }}
+                                >
+                                    <Text style={styles.categoryEmoji}>{category.emoji}</Text>
+                                    <Text style={[
+                                        styles.categoryText,
+                                        selectedCategory === category.name && styles.categoryTextActive,
+                                    ]}>{category.name}</Text>
+                                </TouchableOpacity>
+                            ))}
                         </View>
 
                         {/* Search Input */}
@@ -175,6 +213,9 @@ const styles = StyleSheet.create({
         backgroundColor: '#f5f5f5',
     },
     header: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
         padding: 20,
         paddingBottom: 10,
         backgroundColor: '#fff',
@@ -184,10 +225,46 @@ const styles = StyleSheet.create({
         shadowRadius: 4,
         elevation: 3,
     },
+    backButton: {
+        padding: 4,
+    },
     headerTitle: {
-        fontSize: 28,
+        fontSize: 24,
         fontWeight: 'bold',
         color: '#333',
+    },
+    categoriesContainer: {
+        flexDirection: 'row',
+        flexWrap: 'wrap',
+        padding: 15,
+        backgroundColor: '#fff',
+        gap: 10,
+    },
+    categoryBubble: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        paddingVertical: 8,
+        paddingHorizontal: 14,
+        borderRadius: 20,
+        backgroundColor: '#F0F0F0',
+        borderWidth: 1,
+        borderColor: '#E0E0E0',
+        gap: 6,
+    },
+    categoryBubbleActive: {
+        backgroundColor: '#059669',
+        borderColor: '#059669',
+    },
+    categoryEmoji: {
+        fontSize: 16,
+    },
+    categoryText: {
+        fontSize: 14,
+        fontWeight: '600',
+        color: '#666',
+    },
+    categoryTextActive: {
+        color: '#FFFFFF',
     },
     searchContainer: {
         flexDirection: 'row',

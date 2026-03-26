@@ -15,7 +15,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { API_URL } from '../src/services/api';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { Heart, Check, Plus, ShoppingCart } from 'lucide-react-native';
+import { Heart, Check, Plus, ShoppingCart, Clock } from 'lucide-react-native';
 
 interface RecipeDetail {
   id: number;
@@ -48,6 +48,7 @@ export default function RecipeCardScreen() {
   const [pantryIds, setPantryIds] = useState<Set<number>>(new Set());
   const [groceryIds, setGroceryIds] = useState<Set<number>>(new Set());
   const [isAddingAll, setIsAddingAll] = useState(false);
+  const [cookingHistory, setCookingHistory] = useState<string[]>([]);
   useEffect(() => {
     loadRecipeDetail();
   }, [recipeId]);
@@ -288,6 +289,62 @@ export default function RecipeCardScreen() {
     }
   };
 
+  const handleViewHistory = async () => {
+    const token = await AsyncStorage.getItem('userToken');
+    const userStr = await AsyncStorage.getItem('user');
+    if (!token || !recipeId || !userStr) return;
+
+    const user = JSON.parse(userStr);
+    const userId = user.user_id;
+
+    try {
+      // Fetch cooking history for this recipe
+      const response = await fetch(`${API_URL}/history/${userId}/recipe/${recipeId}`, {
+        headers: { 'Authorization': `Bearer ${token}` }
+      });
+
+      if (!response.ok) {
+        throw new Error('Failed to fetch cooking history');
+      }
+
+      const data = await response.json();
+      
+      // Check if the recipe has been cooked
+      if (data.history && data.history.length > 0) {
+        // Format the dates nicely
+        const formattedDates = data.history.map((entry: any) => {
+          const date = new Date(entry.cooked_at || entry.date);
+          return date.toLocaleDateString('en-US', { 
+            month: 'long', 
+            day: 'numeric', 
+            year: 'numeric',
+            hour: 'numeric',
+            minute: '2-digit'
+          });
+        });
+        
+        setCookingHistory(formattedDates);
+        
+        // Display the cooking history
+        const historyMessage = `You've cooked this recipe ${formattedDates.length} time${formattedDates.length > 1 ? 's' : ''}:\n\n${formattedDates.join('\n')}`;
+        Alert.alert('Recipe History', historyMessage);
+      } else {
+        // Recipe hasn't been cooked yet
+        Alert.alert(
+          'Recipe History', 
+          "Once you've cooked this recipe, you'll be able to see all the times you've made it and track your cooking journey!"
+        );
+      }
+    } catch (err) {
+      console.error('Error fetching cooking history:', err);
+      // Show the informative message if there's an error
+      Alert.alert(
+        'Recipe History', 
+        "Once you've cooked this recipe, you'll be able to see all the times you've made it and track your cooking journey!"
+      );
+    }
+  };
+
   const handleFavorite = async () => {
     console.log('handleFavorite called, recipeId:', recipeId);
     const token = await AsyncStorage.getItem('userToken');
@@ -349,13 +406,18 @@ export default function RecipeCardScreen() {
         <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
           <Text style={styles.backButtonText}>← Back</Text>
         </TouchableOpacity>
-        <TouchableOpacity onPress={handleFavorite} style={styles.heartButton}>
-          <Heart
-            color="#059669"
-            size={24}
-            fill={isFavorite ? "#059669" : "transparent"}
-          />
-        </TouchableOpacity>
+        <View style={styles.headerButtons}>
+          <TouchableOpacity onPress={handleViewHistory} style={styles.iconButton}>
+            <Clock color="#059669" size={24} />
+          </TouchableOpacity>
+          <TouchableOpacity onPress={handleFavorite} style={styles.iconButton}>
+            <Heart
+              color="#059669"
+              size={24}
+              fill={isFavorite ? "#059669" : "transparent"}
+            />
+          </TouchableOpacity>
+        </View>
       </View>
 
       <ScrollView style={styles.scrollView}>
@@ -467,6 +529,7 @@ export default function RecipeCardScreen() {
           {recipe.analyzedInstructions && recipe.analyzedInstructions.length > 0 && (
             <View style={styles.section}>
               <Text style={styles.sectionTitle}>Instructions</Text>
+              <View style={styles.sectionSpacer} />
               {recipe.analyzedInstructions[0].steps.map((step: any, index: number) => (
                 <View key={index} style={styles.instructionStep}>
                   <View style={styles.stepNumber}>
@@ -482,6 +545,7 @@ export default function RecipeCardScreen() {
           {recipe.summary && (
             <View style={styles.section}>
               <Text style={styles.sectionTitle}>About This Recipe</Text>
+              <View style={styles.sectionSpacer} />
               <Text style={styles.summaryText}>
                 {recipe.summary.replace(/<[^>]*>/g, '')}
               </Text>
@@ -529,6 +593,20 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   heartButton: {
+    backgroundColor: 'white',
+    borderRadius: 20,
+    padding: 8,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 4,
+    elevation: 3,
+  },
+  headerButtons: {
+    flexDirection: 'row',
+    gap: 12,
+  },
+  iconButton: {
     backgroundColor: 'white',
     borderRadius: 20,
     padding: 8,
@@ -645,6 +723,9 @@ const styles = StyleSheet.create({
     fontSize: 18,
     fontWeight: 'bold',
     color: '#333',
+  },
+  sectionSpacer: {
+    height: 12,
   },
   addAllButton: {
     flexDirection: 'row',

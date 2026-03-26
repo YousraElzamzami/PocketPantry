@@ -10,14 +10,15 @@ import {
   Platform,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Bell, ChefHat, MapPin, FileText, History} from 'lucide-react-native';
+import { MapPin, ChefHat } from 'lucide-react-native';
 import { useAuth } from '../src/contexts/AuthContext';
 import { useRouter } from 'expo-router';
 
 import StatsCard from '../src/components/StatsCard';
-import ActionButtons from '../src/components/ActionButtons';
 import ExpiringItemsList from '../src/components/ExpiringItemsList';
-import RecipeCard from '../src/components/RecipeCard';
+import RecipeHistoryCarousel from '../src/components/RecipeHistoryCarousel';
+import LikedRecipesCarousel from '../src/components/LikedRecipesCarousel';
+import ExpirationAlertBanner from '../src/components/ExpirationAlertBanner';
 import ImpactCard from '../src/components/ImpactCard';
 import BottomNav from '../src/components/BottomNav';
 import AddItemModal from '../src/components/AddItemModal';
@@ -42,6 +43,27 @@ interface Recipe {
   name: string;
 }
 
+type HistoryCard = {
+  event_id: number;
+  cooked_at: string;
+  recipe: {
+    id: number;
+    title?: string;
+    image?: string;
+    ready_in_minutes?: number;
+    servings?: number;
+  };
+};
+
+type LikedRecipe = {
+  recipe_id: number;
+  title?: string;
+  image?: string;
+  ready_in_minutes?: number;
+  servings?: number;
+  date_added: string;
+};
+
 let pantryCache: Item[] = [];
 
 export default function HomeScreen() {
@@ -55,6 +77,19 @@ export default function HomeScreen() {
   const [habitMessages, setHabitMessages] = useState<string[]>([]);
   const [currentMsgIndex, setCurrentMsgIndex] = useState(0);
 
+  // Recipe history
+  const [recipeHistory, setRecipeHistory] = useState<HistoryCard[]>([]);
+
+  // Liked recipes
+  const [likedRecipes, setLikedRecipes] = useState<LikedRecipe[]>([]);
+
+  // Expiration alert
+  const [expirationAlert, setExpirationAlert] = useState<{
+    hasAlert: boolean;
+    message: string;
+    expiredItems: any[];
+  } | null>(null);
+
   // Rotate the message every 5 seconds
   useEffect(() => {
     if (habitMessages.length <= 1) return;
@@ -63,12 +98,6 @@ export default function HomeScreen() {
     }, 5000);
     return () => clearInterval(interval);
   }, [habitMessages]);
-
-  // Static recipes (placeholder until backend recommendations exist)
-  const [suggestedRecipes] = useState<Recipe[]>([
-    { id: 1, name: 'Strawberry Smoothie', matchRate: 95, time: '5 min' },
-    { id: 2, name: 'Grilled Chicken Salad', matchRate: 87, time: '20 min' }
-  ]);
 
   const [isModalVisible, setIsModalVisible] = useState(false);
 
@@ -106,6 +135,14 @@ export default function HomeScreen() {
       }
     }
   }, [params.scannedName]);
+
+  // Listen for manual add trigger from quick actions
+  useEffect(() => {
+    if (params.openAddModal === 'true') {
+      setIsModalVisible(true);
+      router.setParams({ openAddModal: null });
+    }
+  }, [params.openAddModal]);
   
   // Load pantry items
   const loadPantryItems = async () => {
@@ -140,11 +177,46 @@ export default function HomeScreen() {
     }
   };
 
+  // Load recipe history
+  const loadRecipeHistory = async () => {
+    if (!user) return;
+
+    try {
+      const response = await fetch(`${API_URL}/history/${user.user_id}`);
+      if (response.ok) {
+        const data = await response.json();
+        if (data.cards && Array.isArray(data.cards)) {
+          setRecipeHistory(data.cards.slice(0, 10));
+        } else {
+          setRecipeHistory([]);
+        }
+      }
+    } catch (error) {
+      console.error('Failed to load recipe history:', error);
+      setRecipeHistory([]);
+    }
+  };
+
+  const loadLikedRecipes = async () => {
+    if (!user) return;
+
+    try {
+      const response = await fetch(`${API_URL}/favorites/details/${user.user_id}`);
+      if (response.ok) {
+        const data = await response.json();
+        setLikedRecipes(data);
+      }
+    } catch (error) {
+      console.error('Failed to load liked recipes:', error);
+    }
+  };
 
   useFocusEffect(
     React.useCallback(() => {
       if (user) {
         loadPantryItems();
+        loadRecipeHistory();
+        loadLikedRecipes();
         checkNotifications();
       }
     }, [user])
@@ -158,26 +230,13 @@ export default function HomeScreen() {
       const data = await response.json();
 
       if (data.has_alert) {
-         // Wait a tiny bit for no race
-         setTimeout(() => {
-            Alert.alert(
-                "⚠️ Expiration Alert",
-                data.message, 
-                [
-                    { text: "Ignore", style: "cancel" },
-                    {
-                      text: "Cook Something 🍳",
-                      onPress: () => router.push('/recipes')
-                    },
-                    { 
-                        text: "Clean Up 🗑️", 
-                        style: 'destructive',
-                        // Pass the list of expired items from backend directly to bulk delete
-                        onPress: () => handleBulkDelete(data.expired_items) 
-                    }
-                ]
-            );
-         }, 1000);
+        setExpirationAlert({
+          hasAlert: true,
+          message: data.message,
+          expiredItems: data.expired_items || [],
+        });
+      } else {
+        setExpirationAlert(null);
       }
     } catch (error) {
       console.error("Notification check failed:", error);
@@ -197,10 +256,15 @@ export default function HomeScreen() {
           fetch(`${API_URL}/pantry/${item.id}`, { method: 'DELETE' })
         )
       );
-      Alert.alert("Cleaned Up", "All expired items removed.");
+      setExpirationAlert(null);
+      loadPantryItems();
     } catch (error) {
       console.error("Bulk delete error", error);
     }
+  };
+
+  const dismissExpirationAlert = () => {
+    setExpirationAlert(null);
   };
 
   // Add a new pantry item
@@ -306,12 +370,11 @@ export default function HomeScreen() {
       <View style={styles.header}>
         <View>
           <Text style={styles.headerTitle}>PocketPantry</Text>
-          <Text style={styles.headerSubtitle}>Your smart food assistant</Text>
+          <Text style={styles.headerSubtitle}>Hello, {user?.username || 'there'}!</Text>
         </View>
 
-        <TouchableOpacity style={styles.notificationButton}>
-          <Bell color="#4B5563" size={24} />
-          <View style={styles.notificationBadge} />
+        <TouchableOpacity onPress={() => router.push('/map' as any)}>
+          <MapPin color="#059669" size={24} />
         </TouchableOpacity>
       </View>
 
@@ -322,88 +385,19 @@ export default function HomeScreen() {
           expiringCount={expiringItems.filter(item => item.daysLeft <= 3).length}
         />
 
-        <ActionButtons
-          //onScanPress={() => console.log('Scan pressed')}
-          onScanPress={() => router.push('/scanner')}
-          onAddManuallyPress={() => setIsModalVisible(true)}
-        />
-
-        {/* --- HEALTHY HABIT BANNER --- */}
-        {habitMessages.length > 0 && (
-          <View style={styles.habitBanner}>
-            <Text style={styles.habitText}>
-              {habitMessages[currentMsgIndex]}
-            </Text>
-          </View>
+        {/* --- EXPIRATION ALERT BANNER --- */}
+        {expirationAlert?.hasAlert && (
+          <ExpirationAlertBanner
+            message={expirationAlert.message}
+            onCookRecipe={() => router.push('/recipes')}
+            onCleanUp={() => handleBulkDelete(expirationAlert.expiredItems)}
+            onDismiss={dismissExpirationAlert}
+          />
         )}
 
-        <TouchableOpacity 
-          style={{
-            flexDirection: 'row', 
-            alignItems: 'center', 
-            justifyContent: 'center',
-            backgroundColor: '#E0F2FE', 
-            padding: 12, 
-            borderRadius: 12, 
-            marginTop: 10,
-            marginBottom: 20,
-            borderWidth: 1,
-            borderColor: '#BAE6FD'
-          }}
-          onPress={() => router.push('/map')}
-        >
-          <MapPin color="#0284C7" size={20} style={{marginRight: 8}} />
-          <Text style={{color: '#0284C7', fontWeight: 'bold', fontSize: 16}}>
-            Find Nearby Food Banks
-          </Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity 
-          style={{
-            flexDirection: 'row', 
-            alignItems: 'center', 
-            justifyContent: 'center',
-            backgroundColor: '#DCFCE7', // Light Green background
-            padding: 12, 
-            borderRadius: 12, 
-            marginBottom: 20,
-            borderWidth: 1,
-            borderColor: '#86EFAC'
-          }}
-          onPress={() => router.push('/receipts' as any)} // Cast to any to avoid TS route check for new file
-        >
-          <FileText color="#059669" size={20} style={{marginRight: 8}} />
-          <Text style={{color: '#059669', fontWeight: 'bold', fontSize: 16}}>
-            Scan Receipt
-          </Text>
-        </TouchableOpacity>
-        
-
-        <TouchableOpacity 
-          style={{
-            flexDirection: 'row', 
-            alignItems: 'center', 
-            justifyContent: 'center',
-            backgroundColor: '#FEF3C7', // Light Amber background
-            padding: 12, 
-            borderRadius: 12, 
-            marginBottom: 20,
-            borderWidth: 1,
-            borderColor: '#FDE68A'
-          }}
-          onPress={() => router.push('/recipe-history' as any)} 
-        >
-          <History color="#D97706" size={20} style={{marginRight: 8}} />
-          <Text style={{color: '#D97706', fontWeight: 'bold', fontSize: 16}}>
-            Recipe History
-          </Text>
-        </TouchableOpacity>
-      
-
+        {/* Expiring Soon Section */}
         <ExpiringItemsList
-          items={[...expiringItems]
-            .sort((a, b) => a.daysLeft - b.daysLeft)
-            .slice(0, 4)} 
+          items={expiringItems.sort((a, b) => a.daysLeft - b.daysLeft).slice(0, 4)}
           onDeleteItem={handleDeleteItem}
         />
 
@@ -411,19 +405,31 @@ export default function HomeScreen() {
           <View style={styles.sectionHeader}>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
               <ChefHat color="#059669" size={20} />
-              <Text style={styles.sectionTitle}>Recipe Ideas</Text>
+              <Text style={styles.sectionTitle}>Recipe History</Text>
             </View>
-            <TouchableOpacity>
-              <Text style={styles.viewAllButton}>See More</Text>
+            <TouchableOpacity onPress={() => router.push('/recipe-history' as any)}>
+              <Text style={styles.viewAllButton}>See All</Text>
             </TouchableOpacity>
           </View>
 
-          {suggestedRecipes.map(recipe => (
-            <RecipeCard key={recipe.id} recipe={recipe} />
-          ))}
+          <RecipeHistoryCarousel cards={recipeHistory} />
         </View>
 
-       {user?.user_id != null && <ImpactCard userId={user.user_id} />}
+        <View style={styles.section}>
+          <View style={styles.sectionHeader}>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+              <ChefHat color="#EF4444" size={20} />
+              <Text style={styles.sectionTitle}>Liked Recipes</Text>
+            </View>
+            <TouchableOpacity onPress={() => router.push('/favorites' as any)}>
+              <Text style={styles.viewAllButton}>See All</Text>
+            </TouchableOpacity>
+          </View>
+
+          <LikedRecipesCarousel recipes={likedRecipes} />
+        </View>
+
+        {user?.user_id != null && <ImpactCard userId={user.user_id} />}
       </ScrollView>
 
       <BottomNav />
@@ -462,21 +468,18 @@ const styles = StyleSheet.create({
     fontSize: 24,
     fontWeight: 'bold',
     color: '#1F2937',
+    fontFamily: Platform.OS === 'ios' ? 'Avenir-Heavy' : 'sans-serif-medium',
   },
   headerSubtitle: {
     fontSize: 14,
     color: '#6B7280',
+    fontFamily: Platform.OS === 'ios' ? 'Avenir' : 'sans-serif',
     marginTop: 2,
   },
-  notificationButton: { position: 'relative', padding: 8 },
-  notificationBadge: {
-    position: 'absolute',
-    top: 8,
-    right: 8,
-    width: 8,
-    height: 8,
-    backgroundColor: '#EF4444',
-    borderRadius: 4,
+  mapButton: { 
+    padding: 8,
+    backgroundColor: '#D1FAE5',
+    borderRadius: 12,
   },
   content: { flex: 1, paddingHorizontal: 20, paddingTop: 20 },
   section: { marginBottom: 24 },

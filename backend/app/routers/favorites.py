@@ -91,6 +91,37 @@ def get_favorite_recipes(
     return favorites
 
 
+@router.get("/details/{user_id}")
+def get_favorite_recipes_with_details(
+    user_id: int,
+    db: Session = Depends(get_db),
+):
+    """Get favorite recipes with full recipe details for carousel display"""
+    favorites = (
+        db.query(models.FavoriteRecipe)
+        .join(models.Recipe, models.FavoriteRecipe.recipe_id == models.Recipe.recipe_id)
+        .filter(models.FavoriteRecipe.user_id == user_id)
+        .order_by(models.FavoriteRecipe.date_added.desc())
+        .limit(10)
+        .all()
+    )
+    
+    result = []
+    for fav in favorites:
+        recipe = db.query(models.Recipe).filter(models.Recipe.recipe_id == fav.recipe_id).first()
+        if recipe:
+            result.append({
+                "recipe_id": recipe.recipe_id,
+                "title": recipe.title,
+                "image": recipe.image,
+                "ready_in_minutes": recipe.ready_in_minutes,
+                "servings": recipe.servings,
+                "date_added": fav.date_added
+            })
+    
+    return result
+
+
 @router.get("/check/{recipe_id}")
 def check_if_favorited(
     recipe_id: int,

@@ -618,12 +618,19 @@ async def get_history_recommendations(user_id:int, db: Session = Depends(get_db)
     recipe_ids = [int(i) for i in cache.recipe_ids.split(",") if i.strip().isdigit()]
     logger.info(f"Found {len(recipe_ids)} cached history recommendation IDs for user {user_id}")
 
-    # Check which recipes are already in the database
+    # Bulk fetch all recipes from DB in single query
+    db_recipes = db.query(models.Recipe).filter(
+        models.Recipe.recipe_id.in_(recipe_ids)
+    ).all()
+    
+    # Create map for fast lookup
+    db_recipe_map = {r.recipe_id: r for r in db_recipes}
+    
     cached_recipes = []
     missing_recipe_ids = []
 
     for rid in recipe_ids:
-        db_recipe = db.query(models.Recipe).filter(models.Recipe.recipe_id == rid).first()
+        db_recipe = db_recipe_map.get(rid)
         if db_recipe and db_recipe.title:
             cached_recipes.append({
                 "id": db_recipe.recipe_id,
@@ -637,7 +644,6 @@ async def get_history_recommendations(user_id:int, db: Session = Depends(get_db)
                 "extendedIngredients": db_recipe.extended_ingredients,
                 "nutrition": db_recipe.nutrition
             })
-            logger.info(f"Recipe {rid} found in database cache")
         else:
             missing_recipe_ids.append(rid)
 
@@ -708,6 +714,223 @@ async def get_history_recommendations(user_id:int, db: Session = Depends(get_db)
         "recipes": recipes,
         "count": len(recipes)
     }
+
+
+@router.get("/{user_id}/getQuickAndEasy")
+async def get_quick_and_easy_recipes(user_id: int, limit: int = 20, db: Session = Depends(get_db)):
+    """
+    Get quick recipes (under 30 minutes) from local DB.
+    Excludes pantry and history recommendations for variety.
+    """
+    logger.info(f"GET /recipes/{user_id}/getQuickAndEasy - START")
+    
+    # Get pantry recipe IDs to exclude
+    pantry_recipes = db.query(models.UserRecipe).filter(
+        models.UserRecipe.user_id == user_id
+    ).first()
+    
+    exclude_ids = set()
+    if pantry_recipes and pantry_recipes.recipe_ids:
+        exclude_ids = set(int(rid) for rid in pantry_recipes.recipe_ids.split(",") if rid.strip())
+    
+    # Get history recipe IDs to exclude
+    history_cache = db.query(models.HistoryRecommendationCache).filter(
+        models.HistoryRecommendationCache.user_id == user_id
+    ).first()
+    
+    if history_cache and history_cache.recipe_ids:
+        history_ids = set(int(rid) for rid in history_cache.recipe_ids.split(",") if rid.strip())
+        exclude_ids.update(history_ids)
+    
+    # Get user dietary preferences
+    user_prefs = db.query(models.DietaryRestriction).filter(
+        models.DietaryRestriction.user_id == user_id
+    ).first()
+    
+    # Query for quick recipes (under 30 minutes)
+    query = db.query(models.Recipe).filter(
+        models.Recipe.ready_in_minutes.isnot(None),
+        models.Recipe.ready_in_minutes <= 30,
+        models.Recipe.ready_in_minutes > 0
+    )
+    
+    if exclude_ids:
+        query = query.filter(models.Recipe.recipe_id.notin_(exclude_ids))
+    
+    quick_recipes = query.limit(limit * 3).all()
+    
+    # Filter by dietary preferences
+    filtered_recipes = []
+    if user_prefs:
+        disliked = set()
+        if user_prefs.disliked_ingredients:
+            disliked = set(i.strip().lower() for i in user_prefs.disliked_ingredients.split(","))
+        
+        for recipe in quick_recipes:
+            # Check diets
+            if user_prefs.diet_type and recipe.diets:
+                user_diets = [d.strip().lower() for d in user_prefs.diet_type.split(",") if d.strip().lower() != "none"]
+                recipe_diets = [d.lower() for d in recipe.diets]
+                if user_diets and not any(d in recipe_diets for d in user_diets):
+                    continue
+            
+            # Check disliked ingredients
+            if disliked and recipe.extended_ingredients:
+                ingredient_names = [ing.get("name", "").lower() for ing in recipe.extended_ingredients]
+                if any(d in " ".join(ingredient_names) for d in disliked):
+                    continue
+            
+            filtered_recipes.append(recipe)
+            if len(filtered_recipes) >= limit:
+                break
+    else:
+        filtered_recipes = quick_recipes[:limit]
+    
+    # Format response
+    recipes = []
+    for recipe in filtered_recipes:
+        recipes.append({
+            "id": recipe.recipe_id,
+            "title": recipe.title,
+            "image": recipe.image,
+            "servings": recipe.servings,
+            "readyInMinutes": recipe.ready_in_minutes,
+            "summary": recipe.summary,
+            "instructions": recipe.instructions,
+            "analyzedInstructions": recipe.analyzed_instructions,
+            "extendedIngredients": recipe.extended_ingredients,
+            "nutrition": recipe.nutrition
+        })
+    
+    logger.info(f"Found {len(recipes)} quick & easy recipes for user {user_id}")
+    
+    return {
+        "user_id": user_id,
+        "recipes": recipes,
+        "count": len(recipes)
+    }
+
+
+@router.get("/{user_id}/getTrending")
+async def get_trending_recipes(user_id: int, limit: int = 20, db: Session = Depends(get_db)):
+    """
+    Get trending recipes based on how many times they've been cooked across all users.
+    Excludes pantry and history recommendations for variety.
+    """
+    logger.info(f"GET /recipes/{user_id}/getTrending - START")
+    
+    from sqlalchemy import func
+    
+    # Get pantry recipe IDs to exclude
+    pantry_recipes = db.query(models.UserRecipe).filter(
+        models.UserRecipe.user_id == user_id
+    ).first()
+    
+    exclude_ids = set()
+    if pantry_recipes and pantry_recipes.recipe_ids:
+        exclude_ids = set(int(rid) for rid in pantry_recipes.recipe_ids.split(",") if rid.strip())
+    
+    # Get history recipe IDs to exclude
+    history_cache = db.query(models.HistoryRecommendationCache).filter(
+        models.HistoryRecommendationCache.user_id == user_id
+    ).first()
+    
+    if history_cache and history_cache.recipe_ids:
+        history_ids = set(int(rid) for rid in history_cache.recipe_ids.split(",") if rid.strip())
+        exclude_ids.update(history_ids)
+    
+    # Get user dietary preferences
+    user_prefs = db.query(models.DietaryRestriction).filter(
+        models.DietaryRestriction.user_id == user_id
+    ).first()
+    
+    # Get most cooked recipes across all users
+    trending_query = (
+        db.query(
+            models.CookedRecipeEvent.recipe_id,
+            func.count(models.CookedRecipeEvent.id).label("cook_count")
+        )
+        .group_by(models.CookedRecipeEvent.recipe_id)
+        .order_by(func.count(models.CookedRecipeEvent.id).desc())
+    )
+    
+    if exclude_ids:
+        trending_query = trending_query.filter(
+            models.CookedRecipeEvent.recipe_id.notin_(exclude_ids)
+        )
+    
+    trending_results = trending_query.limit(limit * 3).all()
+    
+    if not trending_results:
+        logger.warning(f"No trending recipes found for user {user_id}")
+        return {"user_id": user_id, "recipes": [], "count": 0}
+    
+    # Get recipe IDs
+    recipe_ids = [r.recipe_id for r in trending_results]
+    
+    # Bulk fetch recipe details
+    db_recipes = db.query(models.Recipe).filter(
+        models.Recipe.recipe_id.in_(recipe_ids)
+    ).all()
+    
+    # Create map and preserve order
+    recipe_map = {r.recipe_id: r for r in db_recipes}
+    
+    # Filter by dietary preferences
+    filtered_recipes = []
+    if user_prefs:
+        disliked = set()
+        if user_prefs.disliked_ingredients:
+            disliked = set(i.strip().lower() for i in user_prefs.disliked_ingredients.split(","))
+        
+        for rid in recipe_ids:
+            recipe = recipe_map.get(rid)
+            if not recipe:
+                continue
+                
+            # Check diets
+            if user_prefs.diet_type and recipe.diets:
+                user_diets = [d.strip().lower() for d in user_prefs.diet_type.split(",") if d.strip().lower() != "none"]
+                recipe_diets = [d.lower() for d in recipe.diets]
+                if user_diets and not any(d in recipe_diets for d in user_diets):
+                    continue
+            
+            # Check disliked ingredients
+            if disliked and recipe.extended_ingredients:
+                ingredient_names = [ing.get("name", "").lower() for ing in recipe.extended_ingredients]
+                if any(d in " ".join(ingredient_names) for d in disliked):
+                    continue
+            
+            filtered_recipes.append(recipe)
+            if len(filtered_recipes) >= limit:
+                break
+    else:
+        filtered_recipes = [recipe_map.get(rid) for rid in recipe_ids[:limit] if recipe_map.get(rid)]
+    
+    recipes = []
+    for recipe in filtered_recipes:
+        if recipe:
+            recipes.append({
+                "id": recipe.recipe_id,
+                "title": recipe.title,
+                "image": recipe.image,
+                "servings": recipe.servings,
+                "readyInMinutes": recipe.ready_in_minutes,
+                "summary": recipe.summary,
+                "instructions": recipe.instructions,
+                "analyzedInstructions": recipe.analyzed_instructions,
+                "extendedIngredients": recipe.extended_ingredients,
+                "nutrition": recipe.nutrition
+            })
+    
+    logger.info(f"Found {len(recipes)} trending recipes for user {user_id}")
+    
+    return {
+        "user_id": user_id,
+        "recipes": recipes,
+        "count": len(recipes)
+    }
+
 
 """
 #rec_ids = recommend_from_cook_history(db=db, user_id=user_id, limit=limit, lookback=lookback)
