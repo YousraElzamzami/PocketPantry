@@ -68,8 +68,10 @@ export default function ProfileScreen() {
           text: 'Logout',
           style: 'destructive',
           onPress: async () => {
+            console.log('Logging out...');
             await logout();
-            router.replace('/login');
+            console.log('Logout complete, navigating to welcome...');
+            router.replace('/welcome' as any);
           },
         },
       ]

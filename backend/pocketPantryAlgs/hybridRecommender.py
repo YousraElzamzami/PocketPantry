@@ -17,6 +17,8 @@ from typing import List, Dict, Set, Optional, Tuple
 from sqlalchemy.orm import Session
 from db import models
 import logging
+import os
+import httpx
 
 from pocketPantryAlgs.ingredientEvaluation import ingredient_evaluation_function
 from pocketPantryAlgs.historyRecommender import recommend_from_cook_history
@@ -27,6 +29,8 @@ from pocketPantryAlgs.ingredientGraph import (
 )
 
 logger = logging.getLogger(__name__)
+
+SPOONACULAR_API_KEY = os.getenv("SPOONACULAR_API_KEY")
 
 
 def min_max_normalize(scores: List[float]) -> List[float]:
@@ -187,6 +191,162 @@ def calculate_favorites_match_score(
     return score
 
 
+async def fetch_recipes_by_ingredient(
+    ingredient_id: int,
+    ingredient_name: str,
+    db: Session,
+    limit: int = 5
+) -> List[models.Recipe]:
+    """
+    Fetch recipes from Spoonacular API that use a specific ingredient.
+    Stores fetched recipes in the database for future use.
+    
+    Args:
+        ingredient_id: Spoonacular ingredient ID
+        ingredient_name: Name of the ingredient (for logging)
+        db: Database session
+        limit: Number of recipes to fetch
+        
+    Returns:
+        List of Recipe objects fetched and stored in DB
+    """
+    if not SPOONACULAR_API_KEY:
+        logger.warning("SPOONACULAR_API_KEY not set, cannot fetch recipes by ingredient")
+        return []
+    
+    logger.info(f"Fetching recipes for niche ingredient: {ingredient_name} (ID: {ingredient_id})")
+    
+    try:
+        async with httpx.AsyncClient(timeout=25.0) as client:
+            # Use findByIngredients endpoint
+            response = await client.get(
+                "https://api.spoonacular.com/recipes/findByIngredients",
+                params={
+                    "ingredients": ingredient_id,
+                    "number": limit,
+                    "ranking": 2,  # Maximize used ingredients
+                    "apiKey": SPOONACULAR_API_KEY
+                }
+            )
+            
+            if response.status_code != 200:
+                logger.error(f"Spoonacular API error for ingredient {ingredient_id}: {response.status_code}")
+                return []
+            
+            results = response.json()
+            logger.info(f"Found {len(results)} recipes for ingredient {ingredient_name}")
+            
+            # Fetch full recipe details and store in DB
+            fetched_recipes = []
+            for recipe_summary in results:
+                recipe_id = recipe_summary.get('id')
+                if not recipe_id:
+                    continue
+                
+                # Check if recipe already exists in DB
+                existing = db.query(models.Recipe).filter(
+                    models.Recipe.recipe_id == recipe_id
+                ).first()
+                
+                if existing:
+                    fetched_recipes.append(existing)
+                    continue
+                
+                # Fetch full recipe details
+                detail_response = await client.get(
+                    f"https://api.spoonacular.com/recipes/{recipe_id}/information",
+                    params={"apiKey": SPOONACULAR_API_KEY}
+                )
+                
+                if detail_response.status_code != 200:
+                    logger.warning(f"Failed to fetch details for recipe {recipe_id}")
+                    continue
+                
+                recipe_data = detail_response.json()
+                
+                # Create and store recipe in DB
+                new_recipe = models.Recipe(
+                    recipe_id=recipe_data.get('id'),
+                    title=recipe_data.get('title'),
+                    image=recipe_data.get('image'),
+                    servings=recipe_data.get('servings'),
+                    ready_in_minutes=recipe_data.get('readyInMinutes'),
+                    source_url=recipe_data.get('sourceUrl'),
+                    summary=recipe_data.get('summary'),
+                    cuisines=recipe_data.get('cuisines', []),
+                    dish_types=recipe_data.get('dishTypes', []),
+                    diets=recipe_data.get('diets', []),
+                    instructions=recipe_data.get('instructions'),
+                    extended_ingredients=recipe_data.get('extendedIngredients', [])
+                )
+                
+                db.add(new_recipe)
+                fetched_recipes.append(new_recipe)
+            
+            # Commit all new recipes
+            if fetched_recipes:
+                db.commit()
+                logger.info(f"Stored {len(fetched_recipes)} new recipes for ingredient {ingredient_name}")
+            
+            return fetched_recipes
+            
+    except httpx.TimeoutException:
+        logger.error(f"Timeout fetching recipes for ingredient {ingredient_id}")
+        return []
+    except Exception as e:
+        logger.error(f"Error fetching recipes for ingredient {ingredient_id}: {e}")
+        return []
+
+
+def find_unused_pantry_ingredients(
+    pantry_ingredient_ids: Set[int],
+    all_recipes: List[models.Recipe],
+    min_urgency_score: float = 5.0,
+    pantry_scores: Dict[int, float] = None
+) -> List[Tuple[int, str, float]]:
+    """
+    Identify pantry ingredients that don't appear in any recipe in the database.
+    Prioritizes ingredients with high urgency scores (expiring soon).
+    
+    Args:
+        pantry_ingredient_ids: Set of ingredient IDs in user's pantry
+        all_recipes: List of all recipes in database
+        min_urgency_score: Minimum urgency score to consider (default 5.0)
+        pantry_scores: Map of ingredient_id -> urgency_score
+        
+    Returns:
+        List of (ingredient_id, ingredient_name, urgency_score) for unused ingredients
+    """
+    # Build set of all ingredient IDs used in recipes
+    used_ingredient_ids = set()
+    ingredient_names = {}
+    
+    for recipe in all_recipes:
+        if recipe.extended_ingredients:
+            for ing in recipe.extended_ingredients:
+                if isinstance(ing, dict) and 'id' in ing:
+                    ing_id = ing['id']
+                    used_ingredient_ids.add(ing_id)
+                    if ing_id not in ingredient_names and 'name' in ing:
+                        ingredient_names[ing_id] = ing['name']
+    
+    # Find pantry ingredients not used in any recipe
+    unused_ingredients = []
+    for ing_id in pantry_ingredient_ids:
+        if ing_id not in used_ingredient_ids:
+            urgency = pantry_scores.get(ing_id, 0.0) if pantry_scores else 0.0
+            
+            # Only include if urgency meets threshold
+            if urgency >= min_urgency_score:
+                ing_name = ingredient_names.get(ing_id, f"Ingredient {ing_id}")
+                unused_ingredients.append((ing_id, ing_name, urgency))
+    
+    # Sort by urgency (highest first)
+    unused_ingredients.sort(key=lambda x: x[2], reverse=True)
+    
+    return unused_ingredients
+
+
 def calculate_ingredient_coverage_score(
     recipe: models.Recipe,
     pantry_ingredient_ids: Set[int],
@@ -315,6 +475,29 @@ async def hybrid_recommendations(
     ).all()
     cooked_ids = set(r[0] for r in cooked_events)
     logger.info(f"Excluding {len(cooked_ids)} already-cooked recipes")
+    
+    # 4.5. ADDING A API FALLBACK: Check for niche ingredients and fetch recipes
+    unused_ingredients = find_unused_pantry_ingredients(
+        pantry_ingredient_ids,
+        all_recipes,
+        min_urgency_score=5.0,
+        pantry_scores=pantry_scores
+    )
+    
+    if unused_ingredients:
+        logger.info(f"Found {len(unused_ingredients)} niche/unused ingredients in pantry")
+        
+        # Fetch recipes for top 2 most urgent niche ingredients
+        for ing_id, ing_name, urgency in unused_ingredients[:2]:
+            logger.info(f"Fetching recipes for niche ingredient: {ing_name} (urgency: {urgency:.2f})")
+            new_recipes = await fetch_recipes_by_ingredient(ing_id, ing_name, db, limit=5)
+            
+            if new_recipes:
+                # Add to all_recipes list and rebuild graph
+                all_recipes.extend(new_recipes)
+                logger.info(f"Added {len(new_recipes)} new recipes, rebuilding graph...")
+                graph = IngredientGraph()
+                graph.build_from_recipes(all_recipes)
     
     # 5. Score each recipe on all three components
     candidate_recipes = []

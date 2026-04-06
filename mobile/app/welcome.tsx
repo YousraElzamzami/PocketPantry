@@ -84,8 +84,7 @@ export default function WelcomeScreen() {
 
           <TouchableOpacity 
             style={styles.secondaryButton}
-            onPress={async () => {
-              await setHasSeenWelcome(true);
+            onPress={() => {
               router.push('/login');
             }}
             activeOpacity={0.8}
