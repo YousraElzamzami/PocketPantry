@@ -88,8 +88,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     try {
       await AsyncStorage.removeItem('user');
       await AsyncStorage.removeItem('userToken');
+      await AsyncStorage.removeItem('hasSeenWelcome');
       setUserState(null);
       setTokenState(null);
+      setHasSeenWelcomeState(false);
     } catch (error) {
       console.error('Error logging out:', error);
     }

@@ -26,9 +26,21 @@ def populate_recipe_ingredients():
         
         print(f"Found {len(recipes)} recipes with extended_ingredients")
         
+        # Get all existing recipe-ingredient pairs from database
+        print("Loading existing recipe-ingredient pairs from database...")
+        existing_pairs = set()
+        existing_records = db.query(
+            models.RecipeIngredients.recipe_id,
+            models.RecipeIngredients.spoonacular_id
+        ).all()
+        for record in existing_records:
+            existing_pairs.add((record[0], record[1]))
+        
+        print(f"Found {len(existing_pairs)} existing recipe-ingredient pairs in database")
+        
         inserted_count = 0
         skipped_count = 0
-        seen_pairs = set()  # Track (recipe_id, spoonacular_id) pairs to avoid duplicates
+        seen_in_batch = set()  # Track pairs we're adding in this batch
         
         for recipe in recipes:
             if not recipe.extended_ingredients:
@@ -41,12 +53,18 @@ def populate_recipe_ingredients():
                 
                 pair = (recipe.recipe_id, spoonacular_id)
                 
-                # Skip if we've already seen this pair in this run
-                if pair in seen_pairs:
+                # Skip if already exists in database
+                if pair in existing_pairs:
                     skipped_count += 1
                     continue
                 
-                seen_pairs.add(pair)
+                # Skip if we're already adding this pair in this batch
+                # (handles duplicate ingredients within same recipe)
+                if pair in seen_in_batch:
+                    skipped_count += 1
+                    continue
+                
+                seen_in_batch.add(pair)
                 
                 # Insert new record
                 recipe_ingredient = models.RecipeIngredients(

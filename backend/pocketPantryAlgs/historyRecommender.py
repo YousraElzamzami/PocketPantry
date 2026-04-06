@@ -2,6 +2,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy import desc
 from db import models
 from fastapi import HTTPException
+from sqlalchemy import or_, func, cast, String
 import os, httpx
 """ 
  3/24/36 Demo 4 File
@@ -76,26 +77,30 @@ async def recommend_from_cook_history(
         pantry_ids = set(int(rid) for rid in pantry_recipes.recipe_ids.split(",") if rid.strip())
     
     # 5. Search local DB for recipes with ANY of the top cuisines
-    from sqlalchemy import or_, func
     
-    # Build filters for each cuisine
-    cuisine_filters = []
-    for cuisine in top_cuisines:
-        cuisine_filters.append(
-            func.lower(func.jsonb_array_elements_text(models.Recipe.cuisines)).like(f"%{cuisine}%")
-        )
     
-    db_candidates = (
+    # Get all candidates first, then filter in Python
+    # This avoids the PostgreSQL error with set-returning functions in WHERE
+    db_candidates_query = (
         db.query(models.Recipe)
         .filter(
             models.Recipe.recipe_id.notin_(cooked_ids),  # Exclude already cooked
             models.Recipe.recipe_id.notin_(pantry_ids) if pantry_ids else True,  # Exclude pantry recs
-            models.Recipe.cuisines.isnot(None),
-            or_(*cuisine_filters) if cuisine_filters else True
+            models.Recipe.cuisines.isnot(None)
         )
-        .limit(limit * 2)  # Get extra for filtering
+        .limit(limit * 5)  # Get extra for filtering
         .all()
     )
+    
+    # Filter by cuisine
+    db_candidates = []
+    for recipe in db_candidates_query:
+        if recipe.cuisines:
+            recipe_cuisines = [c.lower() if isinstance(c, str) else str(c).lower() for c in recipe.cuisines]
+            if any(cuisine.lower() in ' '.join(recipe_cuisines) for cuisine in top_cuisines):
+                db_candidates.append(recipe)
+                if len(db_candidates) >= limit * 2:
+                    break
     
     # Track which cuisines are represented
     rec_ids = []

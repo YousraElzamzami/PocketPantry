@@ -17,7 +17,7 @@ import {
 import { useRouter } from 'expo-router';
 import { useAuth } from '../src/contexts/AuthContext';
 import { API_URL } from '../src/services/api';
-import { ChevronLeft } from 'lucide-react-native';
+import { ChevronLeft, Search } from 'lucide-react-native';
 
 interface Recipe {
     id: number;
@@ -35,16 +35,6 @@ export default function SearchScreen() {
     const [error, setError] = useState('');
     const router = useRouter();
     const { user } = useAuth();
-    const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
-
-    const categories = [
-        { name: 'Asian', emoji: '🍜' },
-        { name: 'Italian', emoji: '🍝' },
-        { name: 'Mexican', emoji: '🌮' },
-        { name: 'Dessert', emoji: '🍰' },
-        { name: 'Healthy', emoji: '🥗' },
-        { name: 'Quick', emoji: '⚡' },
-    ];
 
     const searchRecipes = async () => {
         if (!query.trim()) {
@@ -117,29 +107,6 @@ export default function SearchScreen() {
                             <View style={{ width: 24 }} />
                         </View>
 
-                        {/* Category Bubbles */}
-                        <View style={styles.categoriesContainer}>
-                            {categories.map((category) => (
-                                <TouchableOpacity
-                                    key={category.name}
-                                    style={[
-                                        styles.categoryBubble,
-                                        selectedCategory === category.name && styles.categoryBubbleActive,
-                                    ]}
-                                    onPress={() => {
-                                        setSelectedCategory(selectedCategory === category.name ? null : category.name);
-                                        setQuery(selectedCategory === category.name ? '' : category.name);
-                                    }}
-                                >
-                                    <Text style={styles.categoryEmoji}>{category.emoji}</Text>
-                                    <Text style={[
-                                        styles.categoryText,
-                                        selectedCategory === category.name && styles.categoryTextActive,
-                                    ]}>{category.name}</Text>
-                                </TouchableOpacity>
-                            ))}
-                        </View>
-
                         {/* Search Input */}
                         <View style={styles.searchContainer}>
                             <TextInput
@@ -151,38 +118,37 @@ export default function SearchScreen() {
                                 returnKeyType="search"
                             />
                             <TouchableOpacity style={styles.searchButton} onPress={searchRecipes}>
-                                <Text style={styles.searchButtonText}>🔍</Text>
+                                <Search size={24} color="#fff" />
                             </TouchableOpacity>
                         </View>
 
                         {/* Error Message */}
-                        {error && (
+                        {error ? (
                             <View style={styles.errorContainer}>
                                 <Text style={styles.errorText}>⚠️ {error}</Text>
                             </View>
-                        )}
+                        ) : null}
 
                         {/* Loading */}
-                        {loading && (
+                        {loading ? (
                             <View style={styles.loadingContainer}>
                                 <ActivityIndicator size="large" color="#4CAF50" />
                                 <Text style={styles.loadingText}>Searching...</Text>
                             </View>
-                        )}
+                        ) : null}
 
                         {/* Dietary Notice */}
-                        {!loading && results.length > 0 && (
+                        {!loading && results.length > 0 ? (
                             <View style={styles.noticeContainer}>
                                 <Text style={styles.noticeIcon}>⚠️</Text>
                                 <Text style={styles.noticeText}>
                                     Search results don't filter for your dietary restrictions or allergies. Please check ingredients before cooking.
                                 </Text>
                             </View>
-                        )}
-
+                        ) : null}
 
                         {/* Results */}
-                        {!loading && (
+                        {!loading ? (
                             <FlatList
                                 data={results}
                                 renderItem={renderRecipe}
@@ -196,7 +162,7 @@ export default function SearchScreen() {
                                     </View>
                                 }
                             />
-                        )}
+                        ) : null}
                     </View>
                 </TouchableWithoutFeedback>
             </KeyboardAvoidingView>
@@ -232,39 +198,6 @@ const styles = StyleSheet.create({
         fontSize: 24,
         fontWeight: 'bold',
         color: '#333',
-    },
-    categoriesContainer: {
-        flexDirection: 'row',
-        flexWrap: 'wrap',
-        padding: 15,
-        backgroundColor: '#fff',
-        gap: 10,
-    },
-    categoryBubble: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        paddingVertical: 8,
-        paddingHorizontal: 14,
-        borderRadius: 20,
-        backgroundColor: '#F0F0F0',
-        borderWidth: 1,
-        borderColor: '#E0E0E0',
-        gap: 6,
-    },
-    categoryBubbleActive: {
-        backgroundColor: '#059669',
-        borderColor: '#059669',
-    },
-    categoryEmoji: {
-        fontSize: 16,
-    },
-    categoryText: {
-        fontSize: 14,
-        fontWeight: '600',
-        color: '#666',
-    },
-    categoryTextActive: {
-        color: '#FFFFFF',
     },
     searchContainer: {
         flexDirection: 'row',

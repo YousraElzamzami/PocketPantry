@@ -13,7 +13,7 @@ import {
   Platform,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Heart } from 'lucide-react-native';
+import { Heart, Search } from 'lucide-react-native';
 import { useRouter, useFocusEffect } from 'expo-router';
 import { useAuth } from '../src/contexts/AuthContext';
 import BottomNav from '../src/components/BottomNav';
@@ -50,6 +50,11 @@ export default function RecipesScreen() {
   const [trendingLoading, setTrendingLoading] = useState(false);
   const [trendingError, setTrendingError] = useState<string | null>(null);
   const [favorites, setFavorites] = useState<Set<number>>(new Set());
+  const [displayedRecipes, setDisplayedRecipes] = useState(20);
+  const [displayedHistory, setDisplayedHistory] = useState(20);
+  const [displayedQuick, setDisplayedQuick] = useState(20);
+  const [displayedTrending, setDisplayedTrending] = useState(20);
+  const RECIPES_PER_PAGE = 10;
   const loadHistoryRecipes = async () => {
     if (!user) return;
 
@@ -57,7 +62,7 @@ export default function RecipesScreen() {
     setHistoryError(null);
 
     try {
-      const response = await fetch(`${API_URL}/recipes/${user.user_id}/getHistoryRecommendations`);
+      const response = await fetch(`${API_URL}/recipes/${user.user_id}/getHistoryRecommendations?limit=50`);
 
       if (!response.ok) {
         throw new Error(`Failed to fetch history recommendations: ${response.statusText}`);
@@ -108,7 +113,7 @@ export default function RecipesScreen() {
     setQuickError(null);
 
     try {
-      const response = await fetch(`${API_URL}/recipes/${user.user_id}/getQuickAndEasy`);
+      const response = await fetch(`${API_URL}/recipes/${user.user_id}/getQuickAndEasy?limit=50`);
 
       if (!response.ok) {
         throw new Error(`Failed to fetch quick recipes: ${response.statusText}`);
@@ -159,7 +164,7 @@ export default function RecipesScreen() {
     setTrendingError(null);
 
     try {
-      const response = await fetch(`${API_URL}/recipes/${user.user_id}/getTrending`);
+      const response = await fetch(`${API_URL}/recipes/${user.user_id}/getTrending?limit=50`);
 
       if (!response.ok) {
         throw new Error(`Failed to fetch trending recipes: ${response.statusText}`);
@@ -280,8 +285,8 @@ export default function RecipesScreen() {
 
     try {
 
-      // Call backend to get saved recipes SORTED BY SCORE from database
-      const response = await fetch(`${API_URL}/recipes/user/${user.user_id}/recipes`);
+      // Call hybrid recommendation algorithm for dynamic, pantry-aware recommendations
+      const response = await fetch(`${API_URL}/recipes/${user.user_id}/getHybridRecommendations?limit=100`);
 
 
       if (!response.ok) {
@@ -293,8 +298,9 @@ export default function RecipesScreen() {
 
 
       // Map the recipes to include servings, time, and calories
+      // Hybrid algorithm returns recipes already sorted by score
       const recipesWithInfo = data.recipes.map((recipe: any) => {
-        console.log('Processing recipe:', recipe.id, 'servings:', recipe.servings, 'time:', recipe.readyInMinutes);
+        console.log('Processing recipe:', recipe.id, 'score:', recipe.score);
 
         // Extract calories from nutrition if available
         let calories = 0;
@@ -303,9 +309,6 @@ export default function RecipesScreen() {
             (n: any) => n.name === 'Calories'
           );
           calories = calorieNutrient ? Math.round(calorieNutrient.amount) : 0;
-          console.log('Found calories:', calories);
-        } else {
-          console.log('No nutrition data for recipe:', recipe.id);
         }
 
         return {
@@ -315,15 +318,12 @@ export default function RecipesScreen() {
           servings: recipe.servings,
           readyInMinutes: recipe.readyInMinutes,
           calories: calories,
-          pantry_score: recipe.pantry_score || 0,
+          pantry_score: recipe.score || 0,
           description: recipe.summary
             ? recipe.summary.replace(/<[^>]*>/g, '').substring(0, 150) + '...'
-            : `A delicious recipe personalized for you based on your preferences.`,
-          //score: scoreMap[recipe.id] || 0
+            : `A delicious recipe personalized for you based on your pantry and preferences.`,
         };
       });
-      // sort recipes based on score 
-      //recipesWithInfo.sort((a: any, b: any) => b.score - a.score);
 
       setRecipes(recipesWithInfo);
     } catch (err: any) {
@@ -393,7 +393,7 @@ return (
           style={styles.searchButton}
           onPress={() => router.push('/search')}
         >
-          <Text style={styles.searchIcon}>🔍</Text>
+          <Search size={20} color="#333" />
         </TouchableOpacity>
       </View>
       <Text style={styles.headerSubtitle}>
@@ -526,13 +526,18 @@ return (
           recommendationMode === 'history' ? historyRecipes :
           recommendationMode === 'quick' ? quickRecipes : trendingRecipes;
         
+        const currentDisplayCount = 
+          recommendationMode === 'pantry' ? displayedRecipes :
+          recommendationMode === 'history' ? displayedHistory :
+          recommendationMode === 'quick' ? displayedQuick : displayedTrending;
+        
         if (currentRecipes.length === 0) {
           return (
             <View style={styles.emptyContainer}>
               <Text style={styles.emptyText}>No recipes found</Text>
               <Text style={styles.emptySubtext}>
                 {recommendationMode === 'history'
-                  ? 'Cook some recipes to get history-based recommendations'
+                  ? 'Cook a few recipes to get history-based recommendations'
                   : recommendationMode === 'quick'
                   ? 'No quick recipes available at the moment'
                   : recommendationMode === 'trending'
@@ -543,7 +548,9 @@ return (
           );
         }
         
-        return currentRecipes.map((recipe) => (
+        const displayedRecipesList = currentRecipes.slice(0, currentDisplayCount);
+        
+        return displayedRecipesList.map((recipe) => (
           <View key={recipe.id} style={styles.recipeCardWrapper}>
             <TouchableOpacity
               key={recipe.id}
@@ -601,6 +608,45 @@ return (
         ))
       })()}
 
+      {/* Load More Button */}
+      {(() => {
+        const currentRecipes = 
+          recommendationMode === 'pantry' ? recipes :
+          recommendationMode === 'history' ? historyRecipes :
+          recommendationMode === 'quick' ? quickRecipes : trendingRecipes;
+        
+        const currentDisplayCount = 
+          recommendationMode === 'pantry' ? displayedRecipes :
+          recommendationMode === 'history' ? displayedHistory :
+          recommendationMode === 'quick' ? displayedQuick : displayedTrending;
+        
+        const hasMore = currentRecipes.length > currentDisplayCount;
+        
+        if (hasMore && currentRecipes.length > 0) {
+          return (
+            <TouchableOpacity
+              style={styles.loadMoreButton}
+              onPress={() => {
+                if (recommendationMode === 'pantry') {
+                  setDisplayedRecipes(prev => prev + RECIPES_PER_PAGE);
+                } else if (recommendationMode === 'history') {
+                  setDisplayedHistory(prev => prev + RECIPES_PER_PAGE);
+                } else if (recommendationMode === 'quick') {
+                  setDisplayedQuick(prev => prev + RECIPES_PER_PAGE);
+                } else {
+                  setDisplayedTrending(prev => prev + RECIPES_PER_PAGE);
+                }
+              }}
+            >
+              <Text style={styles.loadMoreText}>
+                Load More ({currentRecipes.length - currentDisplayCount} remaining)
+              </Text>
+            </TouchableOpacity>
+          );
+        }
+        return null;
+      })()}
+
       {/* Bottom Padding */}
       <View style={styles.bottomPadding} />
     </ScrollView>
@@ -613,7 +659,8 @@ return (
 const styles = StyleSheet.create({
   toggleScrollView: {
     marginTop: 10,
-    marginBottom: 0,
+    marginBottom: 12,
+    maxHeight: 50,
   },
   toggleContainer: {
     flexDirection: 'row',
@@ -749,10 +796,9 @@ const styles = StyleSheet.create({
   },
   scrollView: {
     flex: 1,
-    marginTop: -20,
   },
   scrollViewContent: {
-    paddingTop: -10,
+    paddingTop: 0,
   },
   emptyContainer: {
     padding: 40,
@@ -845,10 +891,29 @@ const styles = StyleSheet.create({
   bottomPadding: {
     height: 20,
   },
+  loadMoreButton: {
+    backgroundColor: '#059669',
+    marginHorizontal: 15,
+    marginTop: 15,
+    marginBottom: 10,
+    paddingVertical: 14,
+    borderRadius: 10,
+    alignItems: 'center',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 4,
+    elevation: 3,
+  },
+  loadMoreText: {
+    color: '#fff',
+    fontSize: 15,
+    fontWeight: '600',
+  },
   recipeCardWrapper: {
     position: 'relative',
     marginHorizontal: 15,
-    marginTop: 10,
+    marginTop: 5,
     overflow: 'visible',
   },
   heartButton: {

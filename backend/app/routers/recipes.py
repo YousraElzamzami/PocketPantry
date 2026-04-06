@@ -7,6 +7,8 @@ from db import models
 from app.dependencies import get_db
 #from .mockData import MOCK_RECIPE_DB
 from pocketPantryAlgs.historyRecommender import recommend_from_cook_history
+from pocketPantryAlgs.ingredientGraph import graph_based_recommendations
+from pocketPantryAlgs.hybridRecommender import hybrid_recommendations
 
 logger = logging.getLogger(__name__)
 
@@ -29,17 +31,44 @@ async def test_endpoint():
     }
 
 @router.get("/search")
-async def search_recipes(query: str, maxFat: int = None, number: int = 5):
-    """Search for recipes from Spoonacular API based on query parameters"""
-    
-    # Validate API key
-    if not SPOONACULAR_API_KEY:
-        logger.error("SPOONACULAR_API_KEY is not set")
-        raise HTTPException(status_code=500, detail="API key not configured")
+async def search_recipes(query: str, maxFat: int = None, number: int = 5, db: Session = Depends(get_db)):
+    """Search for recipes - checks local DB first, then falls back to Spoonacular API"""
     
     logger.info(f"Searching recipes: query={query}, maxFat={maxFat}, number={number}")
     
     try:
+        # 1. Search local database first
+        search_term = f"%{query.lower()}%"
+        db_recipes = db.query(models.Recipe).filter(
+            models.Recipe.title.ilike(search_term)
+        ).limit(number * 2).all()  # Get extra for better results
+        
+        db_results = []
+        for recipe in db_recipes:
+            db_results.append({
+                "id": recipe.recipe_id,
+                "title": recipe.title,
+                "image": recipe.image,
+                "readyInMinutes": recipe.ready_in_minutes,
+                "servings": recipe.servings,
+                "summary": recipe.summary
+            })
+        
+        logger.info(f"Found {len(db_results)} recipes in local database")
+        
+        # If we have enough results from DB, return them
+        if len(db_results) >= number:
+            logger.info("Returning results from local database (no API call needed)")
+            return {"results": db_results[:number]}
+        
+        # 2. If not enough results, call Spoonacular API for additional recipes
+        logger.info(f"Only found {len(db_results)} in DB, calling API for more...")
+        
+        # Validate API key
+        if not SPOONACULAR_API_KEY:
+            logger.warning("SPOONACULAR_API_KEY is not set, returning DB results only")
+            return {"results": db_results}
+        
         # Build params dict, excluding None values
         params = {
             "query": query,
@@ -59,14 +88,23 @@ async def search_recipes(query: str, maxFat: int = None, number: int = 5):
             
             if response.status_code != 200:
                 logger.error(f"Spoonacular API error: {response.text}")
-                raise HTTPException(
-                    status_code=response.status_code,
-                    detail=f"Spoonacular API error: {response.text}"
-                )
+                # Return DB results if API fails
+                logger.info("API failed, returning DB results only")
+                return {"results": db_results}
             
-            data = response.json()
-            logger.info(f"Successfully retrieved {len(data.get('results', []))} recipes")
-            return data
+            api_data = response.json()
+            api_results = api_data.get('results', [])
+            
+            # Combine DB and API results, removing duplicates
+            db_ids = {r['id'] for r in db_results}
+            combined_results = db_results.copy()
+            
+            for api_recipe in api_results:
+                if api_recipe['id'] not in db_ids:
+                    combined_results.append(api_recipe)
+            
+            logger.info(f"Returning {len(combined_results[:number])} total recipes (DB + API)")
+            return {"results": combined_results[:number]}
             
     except httpx.TimeoutException:
         logger.error("Timeout while calling Spoonacular API")
@@ -930,6 +968,205 @@ async def get_trending_recipes(user_id: int, limit: int = 20, db: Session = Depe
         "recipes": recipes,
         "count": len(recipes)
     }
+
+
+@router.get("/{user_id}/getGraphBasedRecommendations")
+async def get_graph_based_recommendations(
+    user_id: int,
+    limit: int = 10,
+    max_substitutions: int = 2,
+    db: Session = Depends(get_db)
+):
+    """
+    Get recipe recommendations using graph-based ingredient analysis
+    
+    This advanced algorithm:
+    - Builds an ingredient co-occurrence graph from all recipes
+    - Finds recipes that match user's pantry with intelligent substitutions
+    - Scores recipes based on substitution quality, ingredient importance, and expiration urgency
+    - Returns recommendations with substitution suggestions
+    
+    Args:
+        user_id: User ID
+        limit: Number of recommendations to return (default 10)
+        max_substitutions: Maximum ingredient substitutions allowed per recipe (default 2)
+    
+    Returns:
+        {
+            "user_id": int,
+            "recipes": [
+                {
+                    "id": int,
+                    "title": str,
+                    "image": str,
+                    "score": float,
+                    "has_substitutions": bool,
+                    "substitutions": [
+                        {
+                            "original_name": str,
+                            "substitute_name": str,
+                            "confidence": float (0-1)
+                        }
+                    ],
+                    "importance": float,
+                    ...
+                }
+            ],
+            "count": int
+        }
+    """
+    try:
+        logger.info(f"Getting graph-based recommendations for user {user_id}")
+        
+        # Call graph-based recommendation algorithm
+        recommendations = await graph_based_recommendations(
+            db=db,
+            user_id=user_id,
+            limit=limit,
+            max_substitutions=max_substitutions
+        )
+        
+        # Format response
+        recipes = []
+        for rec in recommendations:
+            recipe = rec['recipe']
+            recipes.append({
+                "id": recipe.recipe_id,
+                "title": recipe.title,
+                "image": recipe.image,
+                "servings": recipe.servings,
+                "readyInMinutes": recipe.ready_in_minutes,
+                "summary": recipe.summary,
+                "instructions": recipe.instructions,
+                "analyzedInstructions": recipe.analyzed_instructions,
+                "extendedIngredients": recipe.extended_ingredients,
+                "nutrition": recipe.nutrition,
+                # Graph-specific fields
+                "score": rec['score'],
+                "has_substitutions": rec['has_substitutions'],
+                "substitutions": rec['substitutions'],
+                "importance": rec['importance'],
+                "expiration_urgency": rec['expiration_urgency']
+            })
+        
+        logger.info(f"Returning {len(recipes)} graph-based recommendations for user {user_id}")
+        
+        return {
+            "user_id": user_id,
+            "recipes": recipes,
+            "count": len(recipes),
+            "algorithm": "graph_based_with_substitutions"
+        }
+        
+    except Exception as e:
+        logger.error(f"Error generating graph-based recommendations for user {user_id}: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.get("/{user_id}/getHybridRecommendations")
+async def get_hybrid_recommendations(
+    user_id: int,
+    limit: int = 10,
+    max_substitutions: int = 2,
+    db: Session = Depends(get_db)
+):
+    """
+    Get recipe recommendations using hybrid multi-criteria scoring algorithm.
+    
+    This is the unified recommendation system that combines:
+    - Expiration urgency (40% weight) - Prioritizes recipes using expiring ingredients
+    - Ingredient coverage (35% weight) - Maximizes pantry utilization with substitutions
+    - Cuisine history match (25% weight) - Aligns with user's cooking preferences
+    
+    All components are normalized to [0, 1] and combined using weighted scoring.
+    
+    Args:
+        user_id: User ID
+        limit: Number of recommendations to return (default 10)
+        max_substitutions: Maximum ingredient substitutions allowed per recipe (default 2)
+    
+    Returns:
+        {
+            "user_id": int,
+            "recipes": [
+                {
+                    "id": int,
+                    "title": str,
+                    "image": str,
+                    "score": float,
+                    "component_scores": {
+                        "expiration_urgency": float (0-1),
+                        "ingredient_coverage": float (0-1),
+                        "cuisine_history_match": float (0-1)
+                    },
+                    "has_substitutions": bool,
+                    "substitutions": [...],
+                    "importance": float,
+                    ...
+                }
+            ],
+            "count": int,
+            "algorithm": "hybrid_multi_criteria"
+        }
+    """
+    try:
+        logger.info(f"Getting hybrid recommendations for user {user_id}")
+        
+        # Call hybrid recommendation algorithm with custom weights
+        # Balanced approach: pantry optimization + user likes
+        recommendations = await hybrid_recommendations(
+            db=db,
+            user_id=user_id,
+            limit=limit,
+            max_substitutions=max_substitutions,
+            weights={
+                'expiration': 0.40,  # Prioritize expiring ingredients
+                'coverage': 0.35,    # Maximize pantry usage
+                'favorites': 0.25    # Consider user's liked recipes
+            }
+        )
+        
+        # Format response
+        recipes = []
+        for rec in recommendations:
+            recipe = rec['recipe']
+            recipes.append({
+                "id": recipe.recipe_id,
+                "title": recipe.title,
+                "image": recipe.image,
+                "servings": recipe.servings,
+                "readyInMinutes": recipe.ready_in_minutes,
+                "summary": recipe.summary,
+                "instructions": recipe.instructions,
+                "analyzedInstructions": recipe.analyzed_instructions,
+                "extendedIngredients": recipe.extended_ingredients,
+                "nutrition": recipe.nutrition,
+                # Hybrid-specific fields
+                "score": rec['score'],
+                "component_scores": rec['component_scores'],
+                "has_substitutions": rec['has_substitutions'],
+                "substitutions": rec['substitutions'],
+                "importance": rec['importance'],
+                "expiration_urgency": rec['expiration_urgency']
+            })
+        
+        logger.info(f"Returning {len(recipes)} hybrid recommendations for user {user_id}")
+        
+        return {
+            "user_id": user_id,
+            "recipes": recipes,
+            "count": len(recipes),
+            "algorithm": "hybrid_multi_criteria",
+            "weights": {
+                "expiration_urgency": 0.40,
+                "ingredient_coverage": 0.35,
+                "cuisine_history_match": 0.25
+            }
+        }
+        
+    except Exception as e:
+        logger.error(f"Error generating hybrid recommendations for user {user_id}: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
 
 
 """
