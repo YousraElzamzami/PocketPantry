@@ -95,6 +95,37 @@ async def search_recipes(query: str, maxFat: int = None, number: int = 5, db: Se
             api_data = response.json()
             api_results = api_data.get('results', [])
             
+            # Save API results to database for future use
+            for api_recipe in api_results:
+                try:
+                    recipe_id = api_recipe.get('id')
+                    if recipe_id:
+                        # Check if recipe already exists
+                        existing = db.query(models.Recipe).filter(
+                            models.Recipe.recipe_id == recipe_id
+                        ).first()
+                        
+                        if not existing:
+                            # Create minimal recipe entry from search results
+                            new_recipe = models.Recipe(
+                                recipe_id=recipe_id,
+                                title=api_recipe.get('title'),
+                                image=api_recipe.get('image'),
+                                servings=api_recipe.get('servings'),
+                                ready_in_minutes=api_recipe.get('readyInMinutes')
+                            )
+                            db.add(new_recipe)
+                            logger.info(f"Saved recipe {recipe_id} from search to database")
+                except Exception as e:
+                    logger.error(f"Failed to save search recipe to DB: {e}")
+            
+            # Commit all new recipes
+            try:
+                db.commit()
+            except Exception as e:
+                logger.error(f"Failed to commit search recipes: {e}")
+                db.rollback()
+            
             # Combine DB and API results, removing duplicates
             db_ids = {r['id'] for r in db_results}
             combined_results = db_results.copy()
