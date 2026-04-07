@@ -6,7 +6,7 @@ import { API_URL } from '../src/services/api';
 
 export default function LoginScreen() {
   const router = useRouter();
-  const { setUser } = useAuth();
+  const { setUser, setHasSeenWelcome } = useAuth();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
@@ -53,6 +53,9 @@ export default function LoginScreen() {
             username: userData.username,
             email: userData.email,
           }, data.access_token);
+
+          // Mark welcome screen as seen after successful login
+          await setHasSeenWelcome(true);
 
           //Alert.alert('Login successful!', `Welcome back, ${userData.username}!`);
           // Check if user has saved preferences

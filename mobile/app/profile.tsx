@@ -68,8 +68,10 @@ export default function ProfileScreen() {
           text: 'Logout',
           style: 'destructive',
           onPress: async () => {
+            console.log('Logging out...');
             await logout();
-            router.replace('/login');
+            console.log('Logout complete, navigating to welcome...');
+            router.replace('/welcome' as any);
           },
         },
       ]
@@ -77,6 +79,12 @@ export default function ProfileScreen() {
   };
 
   const settingsOptions = [
+      {
+  icon: UserCog,
+  title: 'General',
+  subtitle: 'General app preferences',
+  onPress: () => router.push('/general-settings'),
+},
   {
     icon: UserCog,
     title: 'User Information',
@@ -101,12 +109,7 @@ export default function ProfileScreen() {
     subtitle: 'View your list',
     onPress: () => router.push('/grocery-list'),
   },
-  {
-  icon: UserCog,
-  title: 'General',
-  subtitle: 'General app preferences',
-  onPress: () => router.push('/general-settings'),
-},
+
 ];
 
   return (
@@ -119,9 +122,6 @@ export default function ProfileScreen() {
       <ScrollView style={styles.scrollView} showsVerticalScrollIndicator={false}>
         {/* User Info Card */}
         <View style={styles.userCard}>
-          <View style={styles.avatarContainer}>
-            <User color="#FFFFFF" size={40} />
-          </View>
           <View style={styles.userInfo}>
             <Text style={styles.userName}>{user?.username || 'Guest User'}</Text>
             <View style={styles.userDetailRow}>
@@ -186,9 +186,6 @@ export default function ProfileScreen() {
           <LogOut color="#EF4444" size={20} />
           <Text style={styles.logoutButtonText}>Logout</Text>
         </TouchableOpacity>
-
-        {/* App Version */}
-        <Text style={styles.versionText}>PocketPantry v1.0.0</Text>
 
         {/* Bottom Padding */}
         <View style={{ height: 100 }} />

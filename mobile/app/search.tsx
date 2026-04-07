@@ -17,6 +17,7 @@ import {
 import { useRouter } from 'expo-router';
 import { useAuth } from '../src/contexts/AuthContext';
 import { API_URL } from '../src/services/api';
+import { ChevronLeft, Search } from 'lucide-react-native';
 
 interface Recipe {
     id: number;
@@ -99,7 +100,11 @@ export default function SearchScreen() {
                     <View style={styles.flex}>
                         {/* Header */}
                         <View style={styles.header}>
+                            <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
+                                <ChevronLeft color="#059669" size={24} />
+                            </TouchableOpacity>
                             <Text style={styles.headerTitle}>Search Recipes</Text>
+                            <View style={{ width: 24 }} />
                         </View>
 
                         {/* Search Input */}
@@ -113,38 +118,37 @@ export default function SearchScreen() {
                                 returnKeyType="search"
                             />
                             <TouchableOpacity style={styles.searchButton} onPress={searchRecipes}>
-                                <Text style={styles.searchButtonText}>🔍</Text>
+                                <Search size={24} color="#fff" />
                             </TouchableOpacity>
                         </View>
 
                         {/* Error Message */}
-                        {error && (
+                        {error ? (
                             <View style={styles.errorContainer}>
                                 <Text style={styles.errorText}>⚠️ {error}</Text>
                             </View>
-                        )}
+                        ) : null}
 
                         {/* Loading */}
-                        {loading && (
+                        {loading ? (
                             <View style={styles.loadingContainer}>
                                 <ActivityIndicator size="large" color="#4CAF50" />
                                 <Text style={styles.loadingText}>Searching...</Text>
                             </View>
-                        )}
+                        ) : null}
 
                         {/* Dietary Notice */}
-                        {!loading && results.length > 0 && (
+                        {!loading && results.length > 0 ? (
                             <View style={styles.noticeContainer}>
                                 <Text style={styles.noticeIcon}>⚠️</Text>
                                 <Text style={styles.noticeText}>
                                     Search results don't filter for your dietary restrictions or allergies. Please check ingredients before cooking.
                                 </Text>
                             </View>
-                        )}
-
+                        ) : null}
 
                         {/* Results */}
-                        {!loading && (
+                        {!loading ? (
                             <FlatList
                                 data={results}
                                 renderItem={renderRecipe}
@@ -158,7 +162,7 @@ export default function SearchScreen() {
                                     </View>
                                 }
                             />
-                        )}
+                        ) : null}
                     </View>
                 </TouchableWithoutFeedback>
             </KeyboardAvoidingView>
@@ -175,6 +179,9 @@ const styles = StyleSheet.create({
         backgroundColor: '#f5f5f5',
     },
     header: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
         padding: 20,
         paddingBottom: 10,
         backgroundColor: '#fff',
@@ -184,8 +191,11 @@ const styles = StyleSheet.create({
         shadowRadius: 4,
         elevation: 3,
     },
+    backButton: {
+        padding: 4,
+    },
     headerTitle: {
-        fontSize: 28,
+        fontSize: 24,
         fontWeight: 'bold',
         color: '#333',
     },

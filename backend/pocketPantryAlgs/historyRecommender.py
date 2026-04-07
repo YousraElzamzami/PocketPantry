@@ -2,6 +2,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy import desc
 from db import models
 from fastapi import HTTPException
+from sqlalchemy import or_, func, cast, String
 import os, httpx
 """ 
  3/24/36 Demo 4 File
@@ -41,29 +42,20 @@ async def recommend_from_cook_history(
     if not cooked_ids:
         return []
 
-    # 2. Bulk fetch cooked recipes to extract cuisines
-    try:
-        async with httpx.AsyncClient(timeout=25.0) as client:
-            response = await client.get(
-                "https://api.spoonacular.com/recipes/informationBulk",
-                params={
-                    "ids": ",".join(str(i) for i in cooked_ids),  # must be comma-separated string
-                    "includeNutrition": "false",                   # only need cuisines, keep it cheap
-                    "apiKey": SPOONACULAR_API_KEY
-                }
-            )
-    except httpx.TimeoutException:
-        raise HTTPException(status_code=504, detail="External API timeout")
-
-    if response.status_code != 200:
-        raise HTTPException(status_code=response.status_code, detail=f"informationBulk failed: {response.text}")
-
+    # 2. Get cuisines from local DB - Mena changed this to use local DB instead of API
+    local_recipes = (
+        db.query(models.Recipe)
+        .filter(models.Recipe.recipe_id.in_(cooked_ids))
+        .all()
+    )
+    
     # 3. Tally cuisines across all cooked recipes
     cuisine_counts = {}
-    for recipe in response.json():
-        for cuisine in recipe.get("cuisines", []):
-            key = cuisine.lower()
-            cuisine_counts[key] = cuisine_counts.get(key, 0) + 1
+    for recipe in local_recipes:
+        if recipe.cuisines:
+            for cuisine in recipe.cuisines:
+                key = cuisine.lower()
+                cuisine_counts[key] = cuisine_counts.get(key, 0) + 1
 
     if not cuisine_counts:
         print(f"No cuisines found for user {user_id}'s cook history")
@@ -75,84 +67,104 @@ async def recommend_from_cook_history(
     ]
     print(f"Top cuisines for user {user_id}: {top_cuisines}")
 
-    # 4. Fetch dietary restrictions, deliberately skipping favorite_cuisines
-    user_prefs = db.query(models.DietaryRestriction).filter(
-        models.DietaryRestriction.user_id == user_id
+    # 4. Get pantry recipe IDs to exclude - Mena changed this
+    pantry_recipes = db.query(models.UserRecipe).filter(
+        models.UserRecipe.user_id == user_id
     ).first()
-
-    params = {
-        "cuisine": ",".join(top_cuisines),
-        "instructionsRequired": "true",
-        "sort": "random",
-        "number": limit,
-        "apiKey": SPOONACULAR_API_KEY
-    }
-
-    if user_prefs:
-        if user_prefs.diet_type:
-            diets = [d.strip() for d in user_prefs.diet_type.split(",") if d.strip().lower() != "none"]
-            if diets:
-                params["diet"] = ",".join(diets)
-        if user_prefs.allergy_type:
-            allergies = [a.strip() for a in user_prefs.allergy_type.split(",") if a.strip().lower() != "none"]
-            if allergies:
-                params["intolerances"] = ",".join(allergies)
-        if user_prefs.disliked_ingredients:
-            params["excludeIngredients"] = user_prefs.disliked_ingredients
-        if user_prefs.max_calories:
-            params["maxCalories"] = user_prefs.max_calories
-        if user_prefs.min_protein:
-            params["minProtein"] = user_prefs.min_protein
-        if user_prefs.min_fat:
-            params["minFat"] = user_prefs.min_fat
-        if user_prefs.min_carbs:
-            params["minCarbs"] = user_prefs.min_carbs
-
-   # 5. Single complexSearch with all cuisines combined
-    try:
-        async with httpx.AsyncClient(timeout=25.0) as client:
-            response = await client.get(
-                "https://api.spoonacular.com/recipes/complexSearch",
-                params=params
-            )
-    except httpx.TimeoutException:
-        raise HTTPException(status_code=504, detail="External API timeout")
-
-    if response.status_code != 200:
-        raise HTTPException(status_code=response.status_code, detail=f"complexSearch failed: {response.text}")
-
-    results = response.json().get("results", [])
-    rec_ids = [r["id"] for r in results]
-
-    # Check which top cuisines got zero representation in the results
-    represented = set()
-    for r in results:
-        for c in r.get("cuisines", []):
-            represented.add(c.lower())
-
-    missing_cuisines = [c for c in top_cuisines if c not in represented]
-
-    # Only make extra calls for cuisines completely missing from results
+    
+    pantry_ids = set()
+    if pantry_recipes and pantry_recipes.recipe_ids:
+        pantry_ids = set(int(rid) for rid in pantry_recipes.recipe_ids.split(",") if rid.strip())
+    
+    # 5. Search local DB for recipes with ANY of the top cuisines
+    
+    
+    # Get all candidates first, then filter in Python
+    # This avoids the PostgreSQL error with set-returning functions in WHERE
+    db_candidates_query = (
+        db.query(models.Recipe)
+        .filter(
+            models.Recipe.recipe_id.notin_(cooked_ids),  # Exclude already cooked
+            models.Recipe.recipe_id.notin_(pantry_ids) if pantry_ids else True,  # Exclude pantry recs
+            models.Recipe.cuisines.isnot(None)
+        )
+        .limit(limit * 5)  # Get extra for filtering
+        .all()
+    )
+    
+    # Filter by cuisine
+    db_candidates = []
+    for recipe in db_candidates_query:
+        if recipe.cuisines:
+            recipe_cuisines = [c.lower() if isinstance(c, str) else str(c).lower() for c in recipe.cuisines]
+            if any(cuisine.lower() in ' '.join(recipe_cuisines) for cuisine in top_cuisines):
+                db_candidates.append(recipe)
+                if len(db_candidates) >= limit * 2:
+                    break
+    
+    # Track which cuisines are represented
+    rec_ids = []
+    represented_cuisines = set()
+    
+    for recipe in db_candidates:
+        if recipe.cuisines:
+            for cuisine in recipe.cuisines:
+                represented_cuisines.add(cuisine.lower())
+        rec_ids.append(recipe.recipe_id)
+        if len(rec_ids) >= limit:
+            break
+    
+    print(f"Found {len(rec_ids)} recipes in local DB for user {user_id}")
+    print(f"Represented cuisines: {represented_cuisines}")
+    
+    # 6. API fallback for missing cuisines
+    missing_cuisines = [c for c in top_cuisines if c not in represented_cuisines]
+    
     if missing_cuisines:
-        print(f"Cuisines missing from results: {missing_cuisines}, fetching individually")
+        print(f"Cuisines missing from DB: {missing_cuisines}, fetching from API")
+        
+        user_prefs = db.query(models.DietaryRestriction).filter(
+            models.DietaryRestriction.user_id == user_id
+        ).first()
+        
         seen = set(rec_ids)
         try:
             async with httpx.AsyncClient(timeout=25.0) as client:
                 for cuisine in missing_cuisines:
-                    cuisine_params = {**params, "cuisine": cuisine, "number": 2}
+                    params = {
+                        "cuisine": cuisine,
+                        "instructionsRequired": "true",
+                        "sort": "random",
+                        "number": 3,
+                        "apiKey": SPOONACULAR_API_KEY
+                    }
+                    
+                    if user_prefs:
+                        if user_prefs.diet_type:
+                            diets = [d.strip() for d in user_prefs.diet_type.split(",") if d.strip().lower() != "none"]
+                            if diets:
+                                params["diet"] = ",".join(diets)
+                        if user_prefs.allergy_type:
+                            allergies = [a.strip() for a in user_prefs.allergy_type.split(",") if a.strip().lower() != "none"]
+                            if allergies:
+                                params["intolerances"] = ",".join(allergies)
+                    
                     response = await client.get(
                         "https://api.spoonacular.com/recipes/complexSearch",
-                        params=cuisine_params
+                        params=params
                     )
-                    if response.status_code != 200:
-                        print(f"Fallback complexSearch failed for {cuisine}: {response.status_code}")
-                        continue
-                    for r in response.json().get("results", []):
-                        if r["id"] not in seen:
-                            seen.add(r["id"])
-                            rec_ids.append(r["id"])
+                    
+                    if response.status_code == 200:
+                        for r in response.json().get("results", []):
+                            if r["id"] not in seen and r["id"] not in pantry_ids:
+                                seen.add(r["id"])
+                                rec_ids.append(r["id"])
+                    else:
+                        print(f"API failed for {cuisine}: {response.status_code}")
         except httpx.TimeoutException:
-            print("Timeout on fallback cuisine fetch, returning partial results")
+            print("API timeout on missing cuisines, using DB results only")
+        except Exception as e:
+            print(f"API error: {e}, using DB results only")
 
     # store in database 
     cache = db.query(models.HistoryRecommendationCache).filter(
