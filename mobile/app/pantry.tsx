@@ -1,7 +1,4 @@
-// Demo 4 - Yousra Elzamzami 
-// I contributed to this file by myself. 
- 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
     View,
     Text,
@@ -13,10 +10,11 @@ import {
     ActivityIndicator,
     RefreshControl,
     Alert,
-    Platform
+    Pressable,
+    LayoutRectangle,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Camera, Plus } from 'lucide-react-native';
+import { Camera, Plus, Receipt, ScanLine } from 'lucide-react-native';
 import { useAuth } from '../src/contexts/AuthContext';
 import BottomNav from '../src/components/BottomNav';
 import { useRouter, useFocusEffect } from 'expo-router';
@@ -30,16 +28,25 @@ export default function PantryScreen() {
     const [aiEnabled, setAiEnabled] = useState(true);
     const router = useRouter();
 
-    const [pantry, setPantry] = useState([]);
+    const [pantry, setPantry] = useState<any[]>([]);
     const [search, setSearch] = useState('');
     const [filter, setFilter] = useState('All');
-    const handleCategoryPress = (category: string) => {
-  setFilter(prev => (prev === category ? 'All' : category));
-};
     const [loading, setLoading] = useState(true);
     const [refreshing, setRefreshing] = useState(false);
     const [isModalVisible, setIsModalVisible] = useState(false);
-    const [editingItem, setEditingItem] = useState(null);
+    const [editingItem, setEditingItem] = useState<any>(null);
+
+    const [selectionMode, setSelectionMode] = useState(false);
+    const [selectedItems, setSelectedItems] = useState<number[]>([]);
+
+    const [showCameraMenu, setShowCameraMenu] = useState(false);
+    const [cameraMenuTop, setCameraMenuTop] = useState(58);
+    const [cameraMenuLeft, setCameraMenuLeft] = useState(0);
+    const cameraButtonRef = useRef<View>(null);
+
+    const handleCategoryPress = (category: string) => {
+        setFilter(prev => (prev === category ? 'All' : category));
+    };
 
     useEffect(() => {
         (async () => {
@@ -57,7 +64,6 @@ export default function PantryScreen() {
             } catch (e) { }
         })();
     }, [token]);
-
 
     const loadPantry = async () => {
         try {
@@ -112,7 +118,7 @@ export default function PantryScreen() {
                 }),
             });
 
-            const data = await res.json();
+            await res.json();
 
             if (res.ok) {
                 setIsModalVisible(false);
@@ -143,7 +149,68 @@ export default function PantryScreen() {
         ]);
     };
 
-    const handleSaveEdit = async ({ name, expiration, category }) => {
+    const toggleSelectedItem = (id: number) => {
+        setSelectedItems(prev =>
+            prev.includes(id)
+                ? prev.filter(itemId => itemId !== id)
+                : [...prev, id]
+        );
+    };
+
+    const handleLongPressItem = (id: number) => {
+        if (!selectionMode) {
+            setSelectionMode(true);
+            setSelectedItems([id]);
+        }
+    };
+
+    const handlePressItem = (item: any) => {
+        if (selectionMode) {
+            toggleSelectedItem(item.id);
+        } else {
+            setEditingItem(item);
+        }
+    };
+
+    const cancelSelectionMode = () => {
+        setSelectionMode(false);
+        setSelectedItems([]);
+    };
+
+    const handleDeleteSelected = () => {
+        if (selectedItems.length === 0) return;
+
+        Alert.alert(
+            "Delete selected items?",
+            `This will delete ${selectedItems.length} item${selectedItems.length > 1 ? 's' : ''}.`,
+            [
+                { text: "Cancel", style: "cancel" },
+                {
+                    text: "Delete",
+                    style: "destructive",
+                    onPress: async () => {
+                        try {
+                            await Promise.all(
+                                selectedItems.map(id =>
+                                    fetch(`${API_URL}/pantry/${id}`, { method: "DELETE" })
+                                )
+                            );
+
+                            setPantry(prev =>
+                                prev.filter(item => !selectedItems.includes(item.id))
+                            );
+                            setSelectedItems([]);
+                            setSelectionMode(false);
+                        } catch (err) {
+                            Alert.alert("Error", "Could not delete selected items.");
+                        }
+                    }
+                }
+            ]
+        );
+    };
+
+    const handleSaveEdit = async ({ name, expiration, category }: { name: string; expiration: string; category: string }) => {
         try {
             await fetch(`${API_URL}/pantry/${editingItem.id}`, {
                 method: "PUT",
@@ -163,6 +230,28 @@ export default function PantryScreen() {
         setEditingItem(null);
     };
 
+    const openCameraMenu = () => {
+        if (cameraButtonRef.current) {
+            cameraButtonRef.current.measureInWindow((x, y, width, height) => {
+                setCameraMenuTop(y + height + 8);
+                setCameraMenuLeft(x);
+                setShowCameraMenu(true);
+            });
+        } else {
+            setShowCameraMenu(true);
+        }
+    };
+
+    const handleScanBarcode = () => {
+        setShowCameraMenu(false);
+        router.push('/scanner');
+    };
+
+    const handleScanReceipt = () => {
+        setShowCameraMenu(false);
+        router.push('/receipts' as any);
+    };
+
     const filtered = pantry
         .filter(item =>
             item.name.toLowerCase().includes(search.toLowerCase())
@@ -175,27 +264,54 @@ export default function PantryScreen() {
     return (
         <SafeAreaView style={styles.container} edges={['top']}>
             <View style={styles.topBarWrapper}>
-                <View style={styles.topRow}>
-                    <TouchableOpacity
-                        style={styles.iconButton}
-                        onPress={() => router.push('/scanner')} >
-                        <Camera color="#059669" size={22} />
-                    </TouchableOpacity>
+                {selectionMode ? (
+                    <View style={styles.selectionHeader}>
+                        <TouchableOpacity
+                            style={styles.selectionButton}
+                            onPress={cancelSelectionMode}
+                        >
+                            <Text style={styles.selectionButtonText}>Cancel</Text>
+                        </TouchableOpacity>
 
-                    <TouchableOpacity
-                        style={styles.iconButton}
-                        onPress={() => setIsModalVisible(true)}
-                    >
-                        <Plus color="#059669" size={22} />
-                    </TouchableOpacity>
+                        <TouchableOpacity
+                            style={styles.deleteSelectedButton}
+                            onPress={handleDeleteSelected}
+                        >
+                            <Text style={styles.deleteSelectedText}>
+                                Delete Selected ({selectedItems.length})
+                            </Text>
+                        </TouchableOpacity>
+                    </View>
+                ) : (
+                    <View style={styles.topRow}>
+                        <View ref={cameraButtonRef} collapsable={false}>
+                            <TouchableOpacity
+                                style={styles.iconButton}
+                                onPress={openCameraMenu}
+                                activeOpacity={0.8}
+                            >
+                                <Camera color="#059669" size={22} />
+                            </TouchableOpacity>
+                        </View>
 
-                    <TextInput
-                        style={styles.searchInputRow}
-                        placeholder="Search pantry..."
-                        value={search}
-                        onChangeText={setSearch}
-                    />
-                </View>
+                        <TouchableOpacity
+                            style={styles.iconButton}
+                            onPress={() => setIsModalVisible(true)}
+                        >
+                            <Plus color="#059669" size={22} />
+                        </TouchableOpacity>
+
+                        <TextInput
+                            style={styles.searchInputRow}
+                            placeholder="Search pantry..."
+                            value={search}
+                            onChangeText={(text) => {
+                                setSearch(text);
+                                if (showCameraMenu) setShowCameraMenu(false);
+                            }}
+                        />
+                    </View>
+                )}
 
                 <ScrollView
                     horizontal
@@ -210,7 +326,10 @@ export default function PantryScreen() {
                                 styles.filterChip,
                                 filter === cat && styles.filterChipActive
                             ]}
-                            onPress={() => handleCategoryPress(cat)}
+                            onPress={() => {
+                                handleCategoryPress(cat);
+                                if (showCameraMenu) setShowCameraMenu(false);
+                            }}
                         >
                             <Text
                                 style={[
@@ -223,8 +342,48 @@ export default function PantryScreen() {
                         </TouchableOpacity>
                     ))}
                 </ScrollView>
-
             </View>
+
+            {showCameraMenu && (
+                <Pressable
+                    style={styles.cameraMenuOverlay}
+                    onPress={() => setShowCameraMenu(false)}
+                >
+                    <View
+                        style={[
+                            styles.cameraMenu,
+                            {
+                                top: cameraMenuTop,
+                                left: cameraMenuLeft,
+                            }
+                        ]}
+                    >
+                        <TouchableOpacity
+                            style={styles.cameraMenuItem}
+                            onPress={handleScanBarcode}
+                            activeOpacity={0.8}
+                        >
+                            <View style={styles.cameraMenuIconWrap}>
+                                <ScanLine color="#059669" size={17} />
+                            </View>
+                            <Text style={styles.cameraMenuText}>Scan Barcode</Text>
+                        </TouchableOpacity>
+
+                        <View style={styles.cameraMenuDivider} />
+
+                        <TouchableOpacity
+                            style={styles.cameraMenuItem}
+                            onPress={handleScanReceipt}
+                            activeOpacity={0.8}
+                        >
+                            <View style={styles.cameraMenuIconWrap}>
+                                <Receipt color="#059669" size={17} />
+                            </View>
+                            <Text style={styles.cameraMenuText}>Scan Receipt</Text>
+                        </TouchableOpacity>
+                    </View>
+                </Pressable>
+            )}
 
             {loading ? (
                 <ActivityIndicator size="large" color="#059669" style={{ marginTop: 40 }} />
@@ -235,21 +394,24 @@ export default function PantryScreen() {
                     refreshControl={
                         <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
                     }
+                    onScrollBeginDrag={() => {
+                        if (showCameraMenu) setShowCameraMenu(false);
+                    }}
+                    scrollEventThrottle={16}
                 >
-                    {filtered.map(item => (
-                        <Swipeable
-                            key={item.id}
-                            renderRightActions={() => (
-                                <TouchableOpacity
-                                    onPress={() => handleDelete(item.id)}
-                                    style={styles.deleteSwipe}
+                    {filtered.map(item => {
+                        const card = (
+                            <TouchableOpacity
+                                onPress={() => handlePressItem(item)}
+                                onLongPress={() => handleLongPressItem(item.id)}
+                                delayLongPress={250}
+                            >
+                                <View
+                                    style={[
+                                        styles.itemCard,
+                                        selectedItems.includes(item.id) && styles.itemCardSelected
+                                    ]}
                                 >
-                                    <Text style={styles.deleteText}>Delete</Text>
-                                </TouchableOpacity>
-                            )}
-                        >
-                            <TouchableOpacity onPress={() => setEditingItem(item)}>
-                                <View style={styles.itemCard}>
                                     {item.image_url ? (
                                         <Image source={{ uri: item.image_url }} style={styles.itemImage} />
                                     ) : (
@@ -289,8 +451,28 @@ export default function PantryScreen() {
                                     </Text>
                                 </View>
                             </TouchableOpacity>
-                        </Swipeable>
-                    ))}
+                        );
+
+                        if (selectionMode) {
+                            return <View key={item.id}>{card}</View>;
+                        }
+
+                        return (
+                            <Swipeable
+                                key={item.id}
+                                renderRightActions={() => (
+                                    <TouchableOpacity
+                                        onPress={() => handleDelete(item.id)}
+                                        style={styles.deleteSwipe}
+                                    >
+                                        <Text style={styles.deleteText}>Delete</Text>
+                                    </TouchableOpacity>
+                                )}
+                            >
+                                {card}
+                            </Swipeable>
+                        );
+                    })}
 
                     <View style={{ height: 120 }} />
                 </ScrollView>
@@ -312,13 +494,12 @@ export default function PantryScreen() {
                 onDelete={async () => {
                     try {
                         await fetch(`${API_URL}/pantry/${editingItem.id}`, { method: "DELETE" });
-                        setPantry(prev => prev.filter(i => i.id !== editingItem.id));
+                        setPantry((prev: any[]) => prev.filter(i => i.id !== editingItem.id));
                     } catch (err) {
                         Alert.alert("Error", "Could not delete item.");
                     }
                     setEditingItem(null);
                 }}
-
             />
 
             <BottomNav />
@@ -336,7 +517,8 @@ const styles = StyleSheet.create({
         paddingHorizontal: 20,
         paddingTop: 16,
         paddingBottom: 12,
-        backgroundColor: '#FFFFFF'
+        backgroundColor: '#FFFFFF',
+        zIndex: 20,
     },
 
     topRow: {
@@ -344,6 +526,14 @@ const styles = StyleSheet.create({
         alignItems: 'center',
         gap: 12,
         marginBottom: 10,
+    },
+
+    selectionHeader: {
+        flexDirection: 'row',
+        justifyContent: 'space-between',
+        alignItems: 'center',
+        marginBottom: 10,
+        gap: 10,
     },
 
     iconButton: {
@@ -395,6 +585,55 @@ const styles = StyleSheet.create({
         fontWeight: '600',
     },
 
+    cameraMenuOverlay: {
+        ...StyleSheet.absoluteFillObject,
+        zIndex: 50,
+    },
+
+    cameraMenu: {
+        position: 'absolute',
+        width: 178,
+        backgroundColor: '#FFFFFF',
+        borderRadius: 16,
+        paddingVertical: 6,
+        shadowColor: '#000',
+        shadowOffset: { width: 0, height: 8 },
+        shadowOpacity: 0.12,
+        shadowRadius: 20,
+        elevation: 10,
+        borderWidth: 1,
+        borderColor: '#F3F4F6',
+    },
+
+    cameraMenuItem: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        paddingHorizontal: 12,
+        paddingVertical: 12,
+        gap: 10,
+    },
+
+    cameraMenuIconWrap: {
+        width: 28,
+        height: 28,
+        borderRadius: 14,
+        backgroundColor: '#ECFDF5',
+        alignItems: 'center',
+        justifyContent: 'center',
+    },
+
+    cameraMenuText: {
+        fontSize: 14,
+        fontWeight: '600',
+        color: '#1F2937',
+    },
+
+    cameraMenuDivider: {
+        height: 1,
+        backgroundColor: '#F3F4F6',
+        marginHorizontal: 10,
+    },
+
     scroll: {
         flex: 1,
         paddingHorizontal: 20,
@@ -411,6 +650,12 @@ const styles = StyleSheet.create({
         shadowOpacity: 0.05,
         shadowRadius: 2,
         elevation: 2,
+    },
+
+    itemCardSelected: {
+        borderWidth: 2,
+        borderColor: '#059669',
+        backgroundColor: '#ECFDF5',
     },
 
     itemImage: {
@@ -486,6 +731,30 @@ const styles = StyleSheet.create({
     deleteText: {
         color: '#FFFFFF',
         fontSize: 15,
+        fontWeight: '600',
+    },
+
+    selectionButton: {
+        paddingVertical: 8,
+        paddingHorizontal: 14,
+        borderRadius: 10,
+        backgroundColor: '#E5E7EB',
+    },
+
+    selectionButtonText: {
+        color: '#374151',
+        fontWeight: '600',
+    },
+
+    deleteSelectedButton: {
+        paddingVertical: 8,
+        paddingHorizontal: 14,
+        borderRadius: 10,
+        backgroundColor: '#EF4444',
+    },
+
+    deleteSelectedText: {
+        color: '#FFFFFF',
         fontWeight: '600',
     },
 });

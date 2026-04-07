@@ -31,38 +31,47 @@ export default function BottomNav() {
 
   return (
     // So the orientation adjusts based on the device
-    <View style={[
-    styles.bottomNav,
-    {
-      paddingBottom: Platform.OS === 'ios' ? Math.max(insets.bottom, 12) : 25, 
-    },
-  ]}>
-      <TouchableOpacity style={styles.navItem} onPress={() => router.replace('/home')}>
-        <Home color={isActive('/home') ? '#059669' : '#9CA3AF'} size={24} />
-        <Text style={[styles.navText, isActive('/home') && styles.activeText]}>Home</Text>
-      </TouchableOpacity>
+    <View
+      style={[
+        styles.bottomNav,
+        {
+          paddingBottom: Platform.OS === 'ios' ? Math.max(insets.bottom, 12) : 25, 
+        },
+      ]}
+    >
+      <View style={styles.navRow}>
+        <TouchableOpacity style={styles.navItem} onPress={() => router.replace('/home')}>
+          <Home color={isActive('/home') ? '#059669' : '#9CA3AF'} size={24} />
+          <Text style={[styles.navText, isActive('/home') && styles.activeText]}>Home</Text>
+        </TouchableOpacity>
 
-      <TouchableOpacity style={styles.navItem} onPress={() => router.replace('/pantry')}>
-        <Package color={isActive('/pantry') ? '#059669' : '#9CA3AF'} size={24} />
-        <Text style={[styles.navText, isActive('/pantry') && styles.activeText]}>Pantry</Text>
-      </TouchableOpacity>
+        <TouchableOpacity style={styles.navItem} onPress={() => router.replace('/pantry')}>
+          <Package color={isActive('/pantry') ? '#059669' : '#9CA3AF'} size={24} />
+          <Text style={[styles.navText, isActive('/pantry') && styles.activeText]}>Pantry</Text>
+        </TouchableOpacity>
+
+        <View style={styles.centerSlot} />
+
+        <TouchableOpacity style={styles.navItem} onPress={() => router.replace('/recipes')}>
+          <ChefHat color={isActive('/recipes') ? '#059669' : '#9CA3AF'} size={24} />
+          <Text style={[styles.navText, isActive('/recipes') && styles.activeText]}>Recipes</Text>
+        </TouchableOpacity>
+
+        <TouchableOpacity style={styles.navItem} onPress={() => router.replace('/profile')}>
+          <User color={isActive('/profile') ? '#059669' : '#9CA3AF'} size={24} />
+          <Text style={[styles.navText, isActive('/profile') && styles.activeText]}>Profile</Text>
+        </TouchableOpacity>
+      </View>
 
       {/* Centered Plus Button */}
       <TouchableOpacity 
-        style={styles.plusButton} 
+        style={styles.plusButtonShell}
         onPress={() => setShowQuickActions(true)}
+        activeOpacity={0.9}
       >
-        <Plus color="#FFFFFF" size={28} strokeWidth={2.5} />
-      </TouchableOpacity>
-
-      <TouchableOpacity style={styles.navItem} onPress={() => router.replace('/recipes')}>
-        <ChefHat color={isActive('/recipes') ? '#059669' : '#9CA3AF'} size={24} />
-        <Text style={[styles.navText, isActive('/recipes') && styles.activeText]}>Recipes</Text>
-      </TouchableOpacity>
-
-      <TouchableOpacity style={styles.navItem} onPress={() => router.replace('/profile')}>
-        <User color={isActive('/profile') ? '#059669' : '#9CA3AF'} size={24} />
-        <Text style={[styles.navText, isActive('/profile') && styles.activeText]}>Profile</Text>
+        <View style={styles.plusButton}>
+          <Plus color="#FFFFFF" size={34} strokeWidth={2.35} />
+        </View>
       </TouchableOpacity>
       
       <QuickActionModal
@@ -76,25 +85,35 @@ export default function BottomNav() {
   );
 }
 
+const BUTTON_SIZE = 64;
+const SHELL_SIZE = 72;
+
 const styles = StyleSheet.create({
   bottomNav: {
+    position: 'relative',
+    overflow: 'visible',
     backgroundColor: '#FFFFFF',
-    flexDirection: 'row',
-    justifyContent: 'space-around',
-    paddingTop: 8,
-    paddingHorizontal: 16,
     borderTopWidth: 1,
     borderTopColor: '#E5E7EB',
+    paddingTop: 12,
+    paddingHorizontal: 10,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: -2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 4,
-    elevation: 5,
+    shadowOpacity: 0.06,
+    shadowRadius: 6,
+    elevation: 6,
+  },
+  navRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    justifyContent: 'space-between',
   },
   navItem: {
+    flex: 1,
     alignItems: 'center',
-    gap: 4,
+    justifyContent: 'flex-end',
     paddingVertical: 4,
+    minHeight: 54,
   },
   navText: {
     fontSize: 12,
@@ -110,19 +129,40 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     marginTop: -20,
   },
-  plusButton: {
-    width: 56,
-    height: 56,
-    borderRadius: 28,
-    backgroundColor: '#059669',
+  centerSlot: {
+    flex: 1,
+  },
+  plusButtonShell: {
+    position: 'absolute',
+    top: -18,
+    left: '50%',
+    width: SHELL_SIZE,
+    height: SHELL_SIZE,
+    marginLeft: -(SHELL_SIZE / 2) + 6,
+    borderRadius: SHELL_SIZE / 2,
+    backgroundColor: '#F4FBF8',
     alignItems: 'center',
     justifyContent: 'center',
+    shadowColor: '#10B981',
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.16,
+    shadowRadius: 16,
+    elevation: 12,
+    zIndex: 30,
+  },
+  plusButton: {
+    width: BUTTON_SIZE,
+    height: BUTTON_SIZE,
+    borderRadius: BUTTON_SIZE / 2,
+    backgroundColor: '#10B981',
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 2.5,
+    borderColor: '#D1FAE5',
     shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.3,
-    shadowRadius: 8,
-    elevation: 8,
-    borderWidth: 4,
-    borderColor: '#FFFFFF',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.16,
+    shadowRadius: 10,
+    elevation: 10,
   },
 });
