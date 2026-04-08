@@ -95,6 +95,37 @@ async def search_recipes(query: str, maxFat: int = None, number: int = 5, db: Se
             api_data = response.json()
             api_results = api_data.get('results', [])
             
+            # Save API results to database for future use
+            for api_recipe in api_results:
+                try:
+                    recipe_id = api_recipe.get('id')
+                    if recipe_id:
+                        # Check if recipe already exists
+                        existing = db.query(models.Recipe).filter(
+                            models.Recipe.recipe_id == recipe_id
+                        ).first()
+                        
+                        if not existing:
+                            # Create minimal recipe entry from search results
+                            new_recipe = models.Recipe(
+                                recipe_id=recipe_id,
+                                title=api_recipe.get('title'),
+                                image=api_recipe.get('image'),
+                                servings=api_recipe.get('servings'),
+                                ready_in_minutes=api_recipe.get('readyInMinutes')
+                            )
+                            db.add(new_recipe)
+                            logger.info(f"Saved recipe {recipe_id} from search to database")
+                except Exception as e:
+                    logger.error(f"Failed to save search recipe to DB: {e}")
+            
+            # Commit all new recipes
+            try:
+                db.commit()
+            except Exception as e:
+                logger.error(f"Failed to commit search recipes: {e}")
+                db.rollback()
+            
             # Combine DB and API results, removing duplicates
             db_ids = {r['id'] for r in db_results}
             combined_results = db_results.copy()
@@ -335,21 +366,31 @@ async def get_recipe_information(
     ).first()
     
     if db_recipe:
-        logger.info(f"Recipe {recipe_id} found in database, returning cached version")
-        # Convert database model to dict format matching Spoonacular API
-        # NOTE* this needs to now include cuisines when inserting into database
-        return {
-            "id": db_recipe.recipe_id,
-            "title": db_recipe.title,
-            "image": db_recipe.image,
-            "servings": db_recipe.servings,
-            "readyInMinutes": db_recipe.ready_in_minutes,
-            "summary": db_recipe.summary,
-            "instructions": db_recipe.instructions,
-            "analyzedInstructions": db_recipe.analyzed_instructions,
-            "extendedIngredients": db_recipe.extended_ingredients,
-            "nutrition": db_recipe.nutrition
-        }
+        # Check if we have complete recipe data (not just search results)
+        # Search results only save basic fields, full details include instructions and ingredients
+        has_complete_data = (
+            db_recipe.extended_ingredients is not None and 
+            db_recipe.analyzed_instructions is not None
+        )
+        
+        if has_complete_data:
+            logger.info(f"Recipe {recipe_id} found in database with complete data, returning cached version")
+            # Convert database model to dict format matching Spoonacular API
+            # NOTE* this needs to now include cuisines when inserting into database
+            return {
+                "id": db_recipe.recipe_id,
+                "title": db_recipe.title,
+                "image": db_recipe.image,
+                "servings": db_recipe.servings,
+                "readyInMinutes": db_recipe.ready_in_minutes,
+                "summary": db_recipe.summary,
+                "instructions": db_recipe.instructions,
+                "analyzedInstructions": db_recipe.analyzed_instructions,
+                "extendedIngredients": db_recipe.extended_ingredients,
+                "nutrition": db_recipe.nutrition
+            }
+        else:
+            logger.info(f"Recipe {recipe_id} found in database but has incomplete data, fetching full details from API")
     
     # If not in database, fetch from API
     logger.info(f"Recipe {recipe_id} not in database, fetching from Spoonacular API")

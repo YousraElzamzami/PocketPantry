@@ -28,7 +28,12 @@ export default function RecipeHistoryCarousel({ cards }: RecipeHistoryCarouselPr
   const formatDate = (iso: string) => {
     const d = new Date(iso);
     const now = new Date();
-    const diffMs = now.getTime() - d.getTime();
+    
+    // Reset time to midnight for accurate day comparison
+    const cookedDate = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+    const todayDate = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    
+    const diffMs = todayDate.getTime() - cookedDate.getTime();
     const diffDays = Math.floor(diffMs / (1000 * 60 * 60 * 24));
 
     if (diffDays === 0) return 'Today';
