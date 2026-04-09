@@ -31,6 +31,14 @@ async def recipe_evaluation_function(db:Session, user_id:int ):
             if ing_id in pantryScoreMap:
                 currRecipeScore += pantryScoreMap[ing_id]
         
+        # I added this to normalize the score by the number of ingredients in the recipe
+        # This prevents recipes with many ingredients from always having higher scores
+        # Cus without it, a 10-ingredient recipe that matches 2 pantry items gets a higher score than a 2-ingredient recipe that matches 1 pantry item
+        ingredientCount = len(currIngredientList)
+        if ingredientCount > 0:
+            currRecipeScore /= ingredientCount
+        
+        
         recipeScores[recipeID] = currRecipeScore
     
     return recipeScores

@@ -478,15 +478,29 @@ async def hybrid_recommendations(
     graph.build_from_recipes(all_recipes)
     logger.info(f"Built ingredient graph with {len(all_recipes)} recipes")
     
-    # 2. Get user's pantry and calculate ingredient urgency scores
-    pantry_scores_list = ingredient_evaluation_function(db, user_id)
-    pantry_scores = {
-        item['item_id']: item['score'] 
-        for item in pantry_scores_list 
-        if item['item_id'] is not None
-    }
-    pantry_ingredient_ids = set(pantry_scores.keys())
+    # 2. Get user's pantry ingredient IDs and pre-calculated recipe urgency scores - Using Bella's algorithm
+    # Fetch pantry items to get ingredient IDs
+    pantry_items = db.query(models.PantryItem).filter(
+        models.PantryItem.user_id == user_id
+    ).all()
+    
+    pantry_ingredient_ids = set()
+    for item in pantry_items:
+        if item.store_item and item.store_item.spoonacular_id:
+            pantry_ingredient_ids.add(item.store_item.spoonacular_id)
+    
     logger.info(f"User has {len(pantry_ingredient_ids)} ingredients in pantry")
+    
+    # Retrieve pre-calculated recipe urgency scores from database
+    stored_urgency_scores = db.query(models.UserRecipeScores).filter(
+        models.UserRecipeScores.user_id == user_id
+    ).all()
+    
+    recipe_urgency_map = {
+        score.recipe_id: score.recipe_score 
+        for score in stored_urgency_scores
+    }
+    logger.info(f"Retrieved {len(recipe_urgency_map)} pre-calculated urgency scores from database")
     
     # 3. Get user's favorited recipes
     favorite_recipe_ids = db.query(models.FavoriteRecipe.recipe_id).filter(
@@ -571,8 +585,8 @@ async def hybrid_recommendations(
         # The weighted scoring will naturally rank them lower
         # This ensures recommendations work even with empty/small pantries
         
-        # Calculate expiration urgency
-        urgency_score = calculate_expiration_urgency_score(recipe, pantry_scores)
+        # Get pre-calculated expiration urgency score from database - Bella's algorithm
+        urgency_score = recipe_urgency_map.get(recipe.recipe_id, 0.0)
         
         # Calculate favorites match
         favorites_score = calculate_favorites_match_score(recipe, favorite_recipes)
