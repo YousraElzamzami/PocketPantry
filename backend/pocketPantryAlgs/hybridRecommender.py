@@ -565,15 +565,19 @@ async def hybrid_recommendations(
                 else:
                     logger.info(f"All {len(new_recipes)} fetched recipes already exist in database")
     
-    # 5. Score each recipe on all three components
+    # 5. MULTI-CRITERIA SCORING: Score each recipe on three components
+    # This is the core of our hybrid recommendation algorithm
     candidate_recipes = []
     
     for recipe in all_recipes:
-        # Skip already cooked recipes
+        # Skip already cooked recipes to avoid repetition
         if recipe.recipe_id in cooked_ids:
             continue
         
-        # Calculate ingredient coverage
+        # COMPONENT 1: INGREDIENT COVERAGE (35% weight)
+        # Uses graph-based flexible matching to determine if user can make this recipe
+        # Considers exact matches + intelligent substitutions based on co-occurrence patterns
+        # Returns: quality score (0-100), list of substitutions, and whether substitutions were needed
         coverage_score, substitutions, has_subs = calculate_ingredient_coverage_score(
             recipe,
             pantry_ingredient_ids,
@@ -585,15 +589,26 @@ async def hybrid_recommendations(
         # The weighted scoring will naturally rank them lower
         # This ensures recommendations work even with empty/small pantries
         
-        # Get pre-calculated expiration urgency score from database - Bella's algorithm
+        # COMPONENT 2: EXPIRATION URGENCY (40% weight)
+        # Retrieves pre-calculated urgency score from database (calculated by Bella'sbackground task)
+        # This score represents the average urgency of ingredients in the recipe
+        # Higher score = recipe uses ingredients that are expiring soon
+        # Falls back to 0.0 if no score exists (new recipes not yet scored)
         urgency_score = recipe_urgency_map.get(recipe.recipe_id, 0.0)
         
-        # Calculate favorites match
+        # COMPONENT 3: FAVORITES MATCH (25% weight)
+        # Analyzes similarity to user's favorited recipes based on:
+        # - Cuisine types (e.g., Italian, Mexican, Asian)
+        # - Dietary attributes (e.g., vegetarian, gluten-free, dairy-free)
+        # Returns similarity score based on overlap with favorite characteristics
         favorites_score = calculate_favorites_match_score(recipe, favorite_recipes)
         
-        # Calculate recipe importance (for metadata)
+        # METADATA: Calculate recipe importance based on ingredient centrality
+        # Recipes using "hub" ingredients (common across many recipes) are more versatile
+        # This is used for metadata/display but doesn't affect ranking
         importance = calculate_recipe_importance(recipe, graph)
         
+        # Store all raw scores and metadata for this recipe
         candidate_recipes.append({
             'recipe': recipe,
             'raw_scores': {
@@ -612,7 +627,12 @@ async def hybrid_recommendations(
         logger.warning("No viable recipes found")
         return []
     
-    # 6. Normalize each component score to [0, 1] using min-max scaling
+    # 6. NORMALIZATION: Scale all component scores to [0, 1] range
+    # This is critical because the three components have different scales:
+    # - Urgency: typically 0-10 range
+    # - Coverage: 0-100 range
+    # - Favorites: 0-1 range
+    # Min-max normalization ensures fair comparison and prevents any single component from dominating
     urgency_scores = [r['raw_scores']['urgency'] for r in candidate_recipes]
     coverage_scores = [r['raw_scores']['coverage'] for r in candidate_recipes]
     favorites_scores = [r['raw_scores']['favorites'] for r in candidate_recipes]
@@ -621,13 +641,15 @@ async def hybrid_recommendations(
     normalized_coverage = min_max_normalize(coverage_scores)
     normalized_favorites = min_max_normalize(favorites_scores)
     
-    # 7. Calculate final weighted scores
+    # 7. WEIGHTED COMBINATION: Calculate final hybrid score
+    # Combines the three normalized components using configurable weights
+    # Default: 40% urgency + 35% coverage + 25% favorites = 100%
     for i, candidate in enumerate(candidate_recipes):
         norm_urgency = normalized_urgency[i]
         norm_coverage = normalized_coverage[i]
         norm_favorites = normalized_favorites[i]
         
-        # Weighted combination
+        # Apply weights to each normalized component
         # Support both 'history' and 'favorites' keys for backward compatibility
         favorites_weight = weights.get('favorites', weights.get('history', 0.0))
         final_score = (
@@ -636,9 +658,10 @@ async def hybrid_recommendations(
             favorites_weight * norm_favorites
         )
         
-        # Smart boost for niche ingredient recipes:
-        # If this recipe was fetched for a niche ingredient, give it a boost
-        # to ensure it appears in recommendations (especially when pantry is small)
+        # SPECIAL CASE: Smart boost for niche ingredient recipes
+        # If this recipe was fetched specifically for a niche/unused ingredient,
+        # give it a boost to ensure it appears in recommendations
+        # This helps users discover recipes for ingredients they might otherwise waste
         if candidate['recipe'].recipe_id in niche_recipe_ids:
             # Boost by 0.2 to push them into top results without completely overriding scoring
             final_score += 0.2
