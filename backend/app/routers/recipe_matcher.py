@@ -25,8 +25,13 @@ def match_recipes_from_db(
     Returns: List of recipe IDs that match the criteria
     """
     
-    query = db.query(models.Recipe.recipe_id)
-    
+    # only pull fully-hydrated recipes — stubs saved from complexSearch have no
+    # extended_ingredients, so they can never match pantry items and would just
+    # sit at score 0 forever, polluting the pool with dead weight
+    query = db.query(models.Recipe.recipe_id).filter(
+        models.Recipe.extended_ingredients.isnot(None)
+    )
+
     filters = []
     
     # Filter by dietary restrictions - recipe must contain ALL user's diet types
