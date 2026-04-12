@@ -1,10 +1,10 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, Alert, ActivityIndicator, TouchableOpacity, Platform } from 'react-native';
+import { View, Text, StyleSheet, Alert, ActivityIndicator, TouchableOpacity, Platform, Linking } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import MapView, { Marker, Callout, PROVIDER_GOOGLE } from 'react-native-maps'; 
 import * as Location from 'expo-location';
 import { useRouter } from 'expo-router';
-import { ArrowLeft, Copy } from 'lucide-react-native';
+import { ArrowLeft, Navigation } from 'lucide-react-native';
 import * as Clipboard from 'expo-clipboard';
 
 import { API_URL } from '../src/services/api'; 
@@ -67,9 +67,21 @@ export default function MapScreen() {
     }
   };
 
-  const handleCopyAddress = async (address: string) => {
-    await Clipboard.setStringAsync(address);
-    Alert.alert("Copied! 📋", "Address saved to clipboard.");
+    const openInMaps = (bank: FoodBank) => {
+    const scheme = Platform.select({
+      ios: 'maps:0,0?q=',
+      android: 'geo:0,0?q='
+    });
+    const latLng = `${bank.latitude},${bank.longitude}`;
+    const label = encodeURIComponent(bank.name);
+    const url = Platform.select({
+      ios: `${scheme}${label}@${latLng}`,
+      android: `${scheme}${latLng}(${label})`
+    });
+ 
+    Linking.openURL(url!).catch(() => {
+      Alert.alert("Error", "Unable to open Maps app");
+    });
   };
 
   return (
@@ -108,7 +120,7 @@ export default function MapScreen() {
                     title={bank.name}
                     pinColor="red"
                 >
-                    <Callout onPress={() => handleCopyAddress(bank.address)}>
+                    <Callout onPress={() => openInMaps(bank)}>
                         <View style={styles.callout}>
                             <Text style={styles.calloutTitle}>{bank.name}</Text>
                             
@@ -118,7 +130,7 @@ export default function MapScreen() {
                             
                             {/* Visual Hint to Tap */}
                             <Text style={{fontSize: 10, color: '#059669', marginTop: 4, fontStyle: 'italic'}}>
-                                (Tap to Copy Address)
+                                (Tap to Open in Maps)
                             </Text>
 
                             {bank.rating && <Text style={{marginTop:2}}>⭐ {bank.rating} / 5</Text>}

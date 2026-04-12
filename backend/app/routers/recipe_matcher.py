@@ -49,23 +49,6 @@ def match_recipes_from_db(
                 )
             )
     
-    # Filter by favorite cuisines - recipe should match AT LEAST ONE favorite cuisine
-    if favorite_cuisines and len(favorite_cuisines) > 0:
-        cuisine_lower = [c.lower() for c in favorite_cuisines]
-        
-        # Recipe's cuisines should overlap with user's favorite cuisines
-        cuisine_conditions = []
-        for cuisine in cuisine_lower:
-            cuisine_conditions.append(
-                func.jsonb_path_exists(
-                    models.Recipe.cuisines,
-                    f'$[*] ? (@ like_regex "{cuisine}" flag "i")'
-                )
-            )
-        
-        if cuisine_conditions:
-            filters.append(or_(*cuisine_conditions))
-    
     # Filter by allergies - recipe must NOT contain allergens in ingredients
     if allergies and len(allergies) > 0:
         allergy_lower = [a.lower() for a in allergies]
