@@ -1,4 +1,4 @@
-from fastapi import APIRouter, HTTPException, Depends
+from fastapi import APIRouter, HTTPException, Depends, BackgroundTasks
 from sqlalchemy.orm import Session
 import httpx
 import os
@@ -146,7 +146,7 @@ async def search_recipes(query: str, maxFat: int = None, number: int = 5, db: Se
         raise HTTPException(status_code=500, detail=f"Internal server error: {str(e)}")
 
 @router.get("/personalized/{user_id}")
-async def get_personalized_recipes(user_id: int,  db: Session = Depends(get_db)):
+async def get_personalized_recipes(user_id: int, background_tasks: BackgroundTasks, db: Session = Depends(get_db)):
     """Get personalized recipes based on user preferences and save to user_recipe table"""
     
     # Validate API key
@@ -328,9 +328,11 @@ async def get_personalized_recipes(user_id: int,  db: Session = Depends(get_db))
             logger.info(f"GET /recipes/personalized/{user_id} - COMPLETE")
             logger.info(f"="*50)
             
-            # this could be another place to call the algorithm to run as a background task,
-            # but it would need to happen after the stuff in this function has been completed
-            
+            # kick off a rescore now that the pool is fresh — without this, recipes would
+            # show up unsorted (all scores = 0) until the user's next pantry mutation
+            from app.services.background_jobs import update_recipe_scores_background_task
+            background_tasks.add_task(update_recipe_scores_background_task, user_id)
+
             return {
                 "user_id": user_id,
                 "recipes": recipes,
