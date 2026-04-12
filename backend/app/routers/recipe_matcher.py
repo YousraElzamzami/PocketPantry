@@ -18,7 +18,7 @@ def match_recipes_from_db(
     allergies: List[str] = None,
     disliked_ingredients: List[str] = None,
     max_calories: Optional[int] = None,
-    limit: int = 100
+    limit: Optional[int] = None  # pass None to get every matching recipe, otherwise caps the result
 ) -> List[int]:
     """
     Purpose: Efficiently query the database for recipes matching user preferences
@@ -100,8 +100,10 @@ def match_recipes_from_db(
     if filters:
         query = query.filter(and_(*filters))
     
-    # Execute query and get recipe IDs
-    recipe_ids = [row[0] for row in query.limit(limit).all()]
+    # only apply .limit() if a cap was actually requested
+    if limit is not None:
+        query = query.limit(limit)
+    recipe_ids = [row[0] for row in query.all()]
     
     logger.info(f"Found {len(recipe_ids)} matching recipes from database")
     

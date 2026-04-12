@@ -14,6 +14,9 @@ async def update_recipe_scores_background_task(user_id:int):
     db = SessionLocal()
     try:
         logger.info(f"BACKGROUND: Starting recipe score update for user {user_id}")
+        # recipe pool is already built from get_personalized_recipes which now grabs
+        # every preference-matching recipe from the DB with no limit — so the pool
+        # is comprehensive enough that we just need to score what's already there
         calculated_scores = await recipe_evaluation_function(db, user_id)
         logger.info(f"BACKGROUND: Saving {len(calculated_scores)} scores to DB...")
         # 2. SAVE TO DATABASE (The "Side Effect")

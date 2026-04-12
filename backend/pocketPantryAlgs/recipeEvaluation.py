@@ -13,9 +13,13 @@ async def recipe_evaluation_function(db:Session, user_id:int ):
     userRecipes = await get_user_recipes_bulk(user_id, db)
     #print(userRecipes)
     ingredientScores = ingredient_evaluation_function(db, user_id)
+    # skip pantry items with no spoonacular ID — they can never match a recipe
+    # ingredient, and including them would put a None key in the map which could
+    # cause false matches if a recipe ingredient also comes back with id=None
     pantryScoreMap = {
-        item['item_id']: item['score'] 
+        item['item_id']: item['score']
         for item in ingredientScores
+        if item['item_id'] is not None
     }
     #print("pantryScoreMap", pantryScoreMap)
     recipeScores = {}
@@ -23,22 +27,25 @@ async def recipe_evaluation_function(db:Session, user_id:int ):
     recipesList = userRecipes.get('recipes',[])
     for recipe in recipesList:
         currRecipeScore = 0.0
-        currIngredientList = recipe.get('extendedIngredients',[])
+        # using `or []` instead of .get(..., []) because the key is always present
+        # in the dict but its value can be None — recipes saved as stubs from the
+        # API search only store id/title/image and leave extended_ingredients as NULL.
+        # .get() default only fires when the key is missing, not when the value is None,
+        # so without this `for ingredient in None` would crash the whole scoring task
+        currIngredientList = recipe.get('extendedIngredients') or []
         recipeID = recipe.get('id')
         #print("currIngredientList", currIngredientList)
+        matched_count = 0
         for ingredient in currIngredientList:
             ing_id = ingredient.get('id')
             if ing_id in pantryScoreMap:
                 currRecipeScore += pantryScoreMap[ing_id]
-        
-        # I added this to normalize the score by the number of ingredients in the recipe
-        # This prevents recipes with many ingredients from always having higher scores
-        # Cus without it, a 10-ingredient recipe that matches 2 pantry items gets a higher score than a 2-ingredient recipe that matches 1 pantry item
-        ingredientCount = len(currIngredientList)
-        if ingredientCount > 0:
-            currRecipeScore /= ingredientCount
-        
-        
+                matched_count += 1
+
+        # multiply by matched_count so recipes covering more pantry items rank higher —
+        # a recipe using 3 expiring items scores much higher than one using just 1
+        currRecipeScore *= matched_count
+
         recipeScores[recipeID] = currRecipeScore
     
     return recipeScores

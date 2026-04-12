@@ -7,8 +7,6 @@ from db import models
 from app.dependencies import get_db
 #from .mockData import MOCK_RECIPE_DB
 from pocketPantryAlgs.historyRecommender import recommend_from_cook_history
-from pocketPantryAlgs.ingredientGraph import graph_based_recommendations
-from pocketPantryAlgs.hybridRecommender import hybrid_recommendations
 
 logger = logging.getLogger(__name__)
 
@@ -178,6 +176,10 @@ async def get_personalized_recipes(user_id: int,  db: Session = Depends(get_db))
     disliked = [d.strip() for d in user_prefs.disliked_ingredients.split(',') if d.strip()] if user_prefs.disliked_ingredients else []
     
     logger.info("🔍 Part 1: Matching recipes from database...")
+    # no limit passed here — we want every preference-matching recipe already in
+    # the DB so the urgency scoring has the full pool to work with. previously this
+    # was capped at 20 which meant pantry ingredients had almost no chance of
+    # showing up in the pool
     db_recipe_ids = match_recipes_from_db(
         db=db,
         dietary_restrictions=diets,
@@ -185,7 +187,6 @@ async def get_personalized_recipes(user_id: int,  db: Session = Depends(get_db))
         allergies=allergies,
         disliked_ingredients=disliked,
         max_calories=user_prefs.max_calories,
-        limit=20  # Limit to 20 DB recipes for performance
     )
     
     logger.info(f"✅ Found {len(db_recipe_ids)} matching recipes in database")
@@ -536,13 +537,20 @@ async def get_user_recipes_bulk(user_id: int, db: Session = Depends(get_db)):
     
     logger.info(f"Total recipe IDs extracted: {recipe_ids}")
     
-    # First, check which recipes are already in the database
+    # replaced the old per-recipe loop with a single batch query — the original
+    # code was doing one db.query() per recipe ID inside a for loop (N+1 problem),
+    # which was fine at 20 recipes but would've gotten slow once we removed the limit
+    db_recipe_map = {
+        r.recipe_id: r
+        for r in db.query(models.Recipe).filter(models.Recipe.recipe_id.in_(recipe_ids)).all()
+    }
+
     cached_recipes = []
     missing_recipe_ids = []
 
-    # NOTE* this needs to now include cuisines 
+    # NOTE* this needs to now include cuisines
     for rid in recipe_ids:
-        db_recipe = db.query(models.Recipe).filter(models.Recipe.recipe_id == rid).first()
+        db_recipe = db_recipe_map.get(rid)
         if db_recipe and db_recipe.title:  # Make sure it has data
             cached_recipes.append({
                 "id": db_recipe.recipe_id,
@@ -556,10 +564,9 @@ async def get_user_recipes_bulk(user_id: int, db: Session = Depends(get_db)):
                 "extendedIngredients": db_recipe.extended_ingredients,
                 "nutrition": db_recipe.nutrition
             })
-            logger.info(f"Recipe {rid} found in database cache")
         else:
             missing_recipe_ids.append(rid)
-    
+
     logger.info(f"Found {len(cached_recipes)} recipes in DB, {len(missing_recipe_ids)} need API fetch")
     
     # If all recipes are cached, skip API call entirely
@@ -796,74 +803,71 @@ async def get_history_recommendations(user_id:int, db: Session = Depends(get_db)
 
 
 @router.get("/{user_id}/getQuickAndEasy")
-async def get_quick_and_easy_recipes(user_id: int, limit: int = 20, db: Session = Depends(get_db)):
+async def get_quick_and_easy_recipes(user_id: int, db: Session = Depends(get_db)):
     """
     Get quick recipes (under 30 minutes) from local DB.
-    Excludes pantry and history recommendations for variety.
+    Excludes recipes the user has already cooked.
     """
     logger.info(f"GET /recipes/{user_id}/getQuickAndEasy - START")
-    
-    # Get pantry recipe IDs to exclude
-    pantry_recipes = db.query(models.UserRecipe).filter(
-        models.UserRecipe.user_id == user_id
-    ).first()
-    
-    exclude_ids = set()
-    if pantry_recipes and pantry_recipes.recipe_ids:
-        exclude_ids = set(int(rid) for rid in pantry_recipes.recipe_ids.split(",") if rid.strip())
-    
-    # Get history recipe IDs to exclude
-    history_cache = db.query(models.HistoryRecommendationCache).filter(
-        models.HistoryRecommendationCache.user_id == user_id
-    ).first()
-    
-    if history_cache and history_cache.recipe_ids:
-        history_ids = set(int(rid) for rid in history_cache.recipe_ids.split(",") if rid.strip())
-        exclude_ids.update(history_ids)
-    
+
+    # exclude recipes the user has already cooked — used to exclude the full pantry pool
+    # and history cache here for "variety", but once we removed the pool size cap the pool
+    # became all preference-matching recipes in the DB, so that exclusion wiped out basically
+    # every result. cooked recipes are a much smaller and more meaningful exclusion set.
+    cooked_ids = set(
+        row.recipe_id
+        for row in db.query(models.CookedRecipeEvent.recipe_id)
+        .filter(models.CookedRecipeEvent.user_id == user_id)
+        .distinct()
+        .all()
+    )
+
     # Get user dietary preferences
     user_prefs = db.query(models.DietaryRestriction).filter(
         models.DietaryRestriction.user_id == user_id
     ).first()
-    
-    # Query for quick recipes (under 30 minutes)
+
+    # Query for quick recipes (under 30 minutes) — no limit, let the frontend paginate
     query = db.query(models.Recipe).filter(
         models.Recipe.ready_in_minutes.isnot(None),
         models.Recipe.ready_in_minutes <= 30,
         models.Recipe.ready_in_minutes > 0
     )
-    
-    if exclude_ids:
-        query = query.filter(models.Recipe.recipe_id.notin_(exclude_ids))
-    
-    quick_recipes = query.limit(limit * 3).all()
-    
+
+    if cooked_ids:
+        query = query.filter(models.Recipe.recipe_id.notin_(cooked_ids))
+
+    quick_recipes = query.all()
+
     # Filter by dietary preferences
     filtered_recipes = []
     if user_prefs:
         disliked = set()
         if user_prefs.disliked_ingredients:
             disliked = set(i.strip().lower() for i in user_prefs.disliked_ingredients.split(","))
-        
+
         for recipe in quick_recipes:
-            # Check diets
-            if user_prefs.diet_type and recipe.diets:
+            # check diet — use substring matching because Spoonacular labels diets as
+            # "lacto ovo vegetarian" not "vegetarian". the old exact-element check
+            # (`d in recipe_diets`) was failing for every recipe because the user's
+            # "vegetarian" never exactly matched any element in the list
+            if user_prefs.diet_type:
                 user_diets = [d.strip().lower() for d in user_prefs.diet_type.split(",") if d.strip().lower() != "none"]
-                recipe_diets = [d.lower() for d in recipe.diets]
-                if user_diets and not any(d in recipe_diets for d in user_diets):
-                    continue
-            
-            # Check disliked ingredients
-            if disliked and recipe.extended_ingredients:
+                if user_diets:
+                    recipe_diets = [d.lower() for d in (recipe.diets or [])]
+                    if not any(ud in rd for ud in user_diets for rd in recipe_diets):
+                        continue
+
+            # check allergy — more important than disliked ingredients since it's a safety issue
+            if user_prefs.allergy_type and recipe.extended_ingredients:
+                allergens = [a.strip().lower() for a in user_prefs.allergy_type.split(",") if a.strip()]
                 ingredient_names = [ing.get("name", "").lower() for ing in recipe.extended_ingredients]
-                if any(d in " ".join(ingredient_names) for d in disliked):
+                if any(a in " ".join(ingredient_names) for a in allergens):
                     continue
-            
+
             filtered_recipes.append(recipe)
-            if len(filtered_recipes) >= limit:
-                break
     else:
-        filtered_recipes = quick_recipes[:limit]
+        filtered_recipes = quick_recipes
     
     # Format response
     recipes = []
@@ -891,39 +895,21 @@ async def get_quick_and_easy_recipes(user_id: int, limit: int = 20, db: Session 
 
 
 @router.get("/{user_id}/getTrending")
-async def get_trending_recipes(user_id: int, limit: int = 20, db: Session = Depends(get_db)):
+async def get_trending_recipes(user_id: int, db: Session = Depends(get_db)):
     """
     Get trending recipes based on how many times they've been cooked across all users.
-    Excludes pantry and history recommendations for variety.
+    No exclusions — the whole point is showing what people are cooking most.
     """
     logger.info(f"GET /recipes/{user_id}/getTrending - START")
-    
+
     from sqlalchemy import func
-    
-    # Get pantry recipe IDs to exclude
-    pantry_recipes = db.query(models.UserRecipe).filter(
-        models.UserRecipe.user_id == user_id
-    ).first()
-    
-    exclude_ids = set()
-    if pantry_recipes and pantry_recipes.recipe_ids:
-        exclude_ids = set(int(rid) for rid in pantry_recipes.recipe_ids.split(",") if rid.strip())
-    
-    # Get history recipe IDs to exclude
-    history_cache = db.query(models.HistoryRecommendationCache).filter(
-        models.HistoryRecommendationCache.user_id == user_id
-    ).first()
-    
-    if history_cache and history_cache.recipe_ids:
-        history_ids = set(int(rid) for rid in history_cache.recipe_ids.split(",") if rid.strip())
-        exclude_ids.update(history_ids)
-    
+
     # Get user dietary preferences
     user_prefs = db.query(models.DietaryRestriction).filter(
         models.DietaryRestriction.user_id == user_id
     ).first()
-    
-    # Get most cooked recipes across all users
+
+    # Get most cooked recipes across all users — no limit, frontend handles pagination
     trending_query = (
         db.query(
             models.CookedRecipeEvent.recipe_id,
@@ -932,59 +918,51 @@ async def get_trending_recipes(user_id: int, limit: int = 20, db: Session = Depe
         .group_by(models.CookedRecipeEvent.recipe_id)
         .order_by(func.count(models.CookedRecipeEvent.id).desc())
     )
-    
-    if exclude_ids:
-        trending_query = trending_query.filter(
-            models.CookedRecipeEvent.recipe_id.notin_(exclude_ids)
-        )
-    
-    trending_results = trending_query.limit(limit * 3).all()
-    
+
+    trending_results = trending_query.all()
+
     if not trending_results:
         logger.warning(f"No trending recipes found for user {user_id}")
         return {"user_id": user_id, "recipes": [], "count": 0}
-    
+
     # Get recipe IDs
     recipe_ids = [r.recipe_id for r in trending_results]
-    
+
     # Bulk fetch recipe details
     db_recipes = db.query(models.Recipe).filter(
         models.Recipe.recipe_id.in_(recipe_ids)
     ).all()
-    
+
     # Create map and preserve order
     recipe_map = {r.recipe_id: r for r in db_recipes}
-    
-    # Filter by dietary preferences
+
+    # Filter by dietary preferences and allergies
     filtered_recipes = []
     if user_prefs:
-        disliked = set()
-        if user_prefs.disliked_ingredients:
-            disliked = set(i.strip().lower() for i in user_prefs.disliked_ingredients.split(","))
-        
         for rid in recipe_ids:
             recipe = recipe_map.get(rid)
             if not recipe:
                 continue
-                
-            # Check diets
-            if user_prefs.diet_type and recipe.diets:
+
+            # same substring diet fix as quick & easy — "vegetarian" must match
+            # against "lacto ovo vegetarian", not just exact elements
+            if user_prefs.diet_type:
                 user_diets = [d.strip().lower() for d in user_prefs.diet_type.split(",") if d.strip().lower() != "none"]
-                recipe_diets = [d.lower() for d in recipe.diets]
-                if user_diets and not any(d in recipe_diets for d in user_diets):
-                    continue
-            
-            # Check disliked ingredients
-            if disliked and recipe.extended_ingredients:
+                if user_diets:
+                    recipe_diets = [d.lower() for d in (recipe.diets or [])]
+                    if not any(ud in rd for ud in user_diets for rd in recipe_diets):
+                        continue
+
+            # check allergy — more important than disliked, so check this not disliked
+            if user_prefs.allergy_type and recipe.extended_ingredients:
+                allergens = [a.strip().lower() for a in user_prefs.allergy_type.split(",") if a.strip()]
                 ingredient_names = [ing.get("name", "").lower() for ing in recipe.extended_ingredients]
-                if any(d in " ".join(ingredient_names) for d in disliked):
+                if any(a in " ".join(ingredient_names) for a in allergens):
                     continue
-            
+
             filtered_recipes.append(recipe)
-            if len(filtered_recipes) >= limit:
-                break
     else:
-        filtered_recipes = [recipe_map.get(rid) for rid in recipe_ids[:limit] if recipe_map.get(rid)]
+        filtered_recipes = [recipe_map.get(rid) for rid in recipe_ids if recipe_map.get(rid)]
     
     recipes = []
     for recipe in filtered_recipes:
@@ -1009,228 +987,3 @@ async def get_trending_recipes(user_id: int, limit: int = 20, db: Session = Depe
         "recipes": recipes,
         "count": len(recipes)
     }
-
-
-@router.get("/{user_id}/getGraphBasedRecommendations")
-async def get_graph_based_recommendations(
-    user_id: int,
-    limit: int = 10,
-    max_substitutions: int = 2,
-    db: Session = Depends(get_db)
-):
-    """
-    Get recipe recommendations using graph-based ingredient analysis
-    
-    This advanced algorithm:
-    - Builds an ingredient co-occurrence graph from all recipes
-    - Finds recipes that match user's pantry with intelligent substitutions
-    - Scores recipes based on substitution quality, ingredient importance, and expiration urgency
-    - Returns recommendations with substitution suggestions
-    
-    Args:
-        user_id: User ID
-        limit: Number of recommendations to return (default 10)
-        max_substitutions: Maximum ingredient substitutions allowed per recipe (default 2)
-    
-    Returns:
-        {
-            "user_id": int,
-            "recipes": [
-                {
-                    "id": int,
-                    "title": str,
-                    "image": str,
-                    "score": float,
-                    "has_substitutions": bool,
-                    "substitutions": [
-                        {
-                            "original_name": str,
-                            "substitute_name": str,
-                            "confidence": float (0-1)
-                        }
-                    ],
-                    "importance": float,
-                    ...
-                }
-            ],
-            "count": int
-        }
-    """
-    try:
-        logger.info(f"Getting graph-based recommendations for user {user_id}")
-        
-        # Call graph-based recommendation algorithm
-        recommendations = await graph_based_recommendations(
-            db=db,
-            user_id=user_id,
-            limit=limit,
-            max_substitutions=max_substitutions
-        )
-        
-        # Format response
-        recipes = []
-        for rec in recommendations:
-            recipe = rec['recipe']
-            recipes.append({
-                "id": recipe.recipe_id,
-                "title": recipe.title,
-                "image": recipe.image,
-                "servings": recipe.servings,
-                "readyInMinutes": recipe.ready_in_minutes,
-                "summary": recipe.summary,
-                "instructions": recipe.instructions,
-                "analyzedInstructions": recipe.analyzed_instructions,
-                "extendedIngredients": recipe.extended_ingredients,
-                "nutrition": recipe.nutrition,
-                # Graph-specific fields
-                "score": rec['score'],
-                "has_substitutions": rec['has_substitutions'],
-                "substitutions": rec['substitutions'],
-                "importance": rec['importance'],
-                "expiration_urgency": rec['expiration_urgency']
-            })
-        
-        logger.info(f"Returning {len(recipes)} graph-based recommendations for user {user_id}")
-        
-        return {
-            "user_id": user_id,
-            "recipes": recipes,
-            "count": len(recipes),
-            "algorithm": "graph_based_with_substitutions"
-        }
-        
-    except Exception as e:
-        logger.error(f"Error generating graph-based recommendations for user {user_id}: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
-
-
-@router.get("/{user_id}/getHybridRecommendations")
-async def get_hybrid_recommendations(
-    user_id: int,
-    limit: int = 10,
-    max_substitutions: int = 2,
-    db: Session = Depends(get_db)
-):
-    """
-    Get recipe recommendations using hybrid multi-criteria scoring algorithm.
-    
-    This is the unified recommendation system that combines:
-    - Expiration urgency (40% weight) - Prioritizes recipes using expiring ingredients
-    - Ingredient coverage (35% weight) - Maximizes pantry utilization with substitutions
-    - Cuisine history match (25% weight) - Aligns with user's cooking preferences
-    
-    All components are normalized to [0, 1] and combined using weighted scoring.
-    
-    Args:
-        user_id: User ID
-        limit: Number of recommendations to return (default 10)
-        max_substitutions: Maximum ingredient substitutions allowed per recipe (default 2)
-    
-    Returns:
-        {
-            "user_id": int,
-            "recipes": [
-                {
-                    "id": int,
-                    "title": str,
-                    "image": str,
-                    "score": float,
-                    "component_scores": {
-                        "expiration_urgency": float (0-1),
-                        "ingredient_coverage": float (0-1),
-                        "cuisine_history_match": float (0-1)
-                    },
-                    "has_substitutions": bool,
-                    "substitutions": [...],
-                    "importance": float,
-                    ...
-                }
-            ],
-            "count": int,
-            "algorithm": "hybrid_multi_criteria"
-        }
-    """
-    try:
-        logger.info(f"Getting hybrid recommendations for user {user_id}")
-        
-        # Call hybrid recommendation algorithm with custom weights
-        # Balanced approach: pantry optimization + user likes
-        recommendations = await hybrid_recommendations(
-            db=db,
-            user_id=user_id,
-            limit=limit,
-            max_substitutions=max_substitutions,
-            weights={
-                'expiration': 0.40,  # Prioritize expiring ingredients
-                'coverage': 0.35,    # Maximize pantry usage
-                'favorites': 0.25    # Consider user's liked recipes
-            }
-        )
-        
-        # Format response
-        recipes = []
-        for rec in recommendations:
-            recipe = rec['recipe']
-            recipes.append({
-                "id": recipe.recipe_id,
-                "title": recipe.title,
-                "image": recipe.image,
-                "servings": recipe.servings,
-                "readyInMinutes": recipe.ready_in_minutes,
-                "summary": recipe.summary,
-                "instructions": recipe.instructions,
-                "analyzedInstructions": recipe.analyzed_instructions,
-                "extendedIngredients": recipe.extended_ingredients,
-                "nutrition": recipe.nutrition,
-                # Hybrid-specific fields
-                "score": rec['score'],
-                "component_scores": rec['component_scores'],
-                "has_substitutions": rec['has_substitutions'],
-                "substitutions": rec['substitutions'],
-                "importance": rec['importance'],
-                "expiration_urgency": rec['expiration_urgency']
-            })
-        
-        logger.info(f"Returning {len(recipes)} hybrid recommendations for user {user_id}")
-        
-        return {
-            "user_id": user_id,
-            "recipes": recipes,
-            "count": len(recipes),
-            "algorithm": "hybrid_multi_criteria",
-            "weights": {
-                "expiration_urgency": 0.40,
-                "ingredient_coverage": 0.35,
-                "cuisine_history_match": 0.25
-            }
-        }
-        
-    except Exception as e:
-        logger.error(f"Error generating hybrid recommendations for user {user_id}: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
-
-
-"""
-#rec_ids = recommend_from_cook_history(db=db, user_id=user_id, limit=limit, lookback=lookback)
-
-    if not rec_ids:
-        return {"user_id": user_id, "recommendations": [], "message": "No recommendations yet."}
-    
-    recipes = db.query(models.Recipe).filter(models.Recipe.recipe_id.in_(rec_ids)).all()
-    recipe_map = {r.recipe_id: r for r in recipes}
-
-    return {
-        "user_id": user_id,
-        "recommendations": [
-            {
-                "id": rid,
-                "title": recipe_map[rid].title,
-                "image": recipe_map[rid].image,
-                "ready_in_minutes": recipe_map[rid].ready_in_minutes,
-                "servings": recipe_map[rid].servings,
-            }
-            for rid in rec_ids
-            if rid in recipe_map
-        ],
-    }
-"""
