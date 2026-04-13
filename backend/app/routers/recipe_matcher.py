@@ -2,7 +2,7 @@
 
 
 from sqlalchemy.orm import Session
-from sqlalchemy import and_, or_, func, cast
+from sqlalchemy import and_, or_, func, cast, Numeric
 from sqlalchemy.dialects.postgresql import ARRAY
 from db import models
 from typing import List, Optional
@@ -78,9 +78,9 @@ def match_recipes_from_db(
     if max_calories:
         # Nutrition is stored as JSONB, extract calories
         filters.append(
-            func.cast(
+            cast(
                 func.jsonb_extract_path_text(models.Recipe.nutrition, 'nutrients', '0', 'amount'),
-                func.Integer
+                Numeric
             ) <= max_calories
         )
     
