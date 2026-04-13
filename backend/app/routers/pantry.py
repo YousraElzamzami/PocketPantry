@@ -228,13 +228,14 @@ def get_user_pantry(user_id: int, db: Session = Depends(get_db)):
     }
 
 @router.delete("/{pantry_item_id}")
-def delete_pantry_item(pantry_item_id: int, db: Session = Depends(get_db)):
+def delete_pantry_item(pantry_item_id: int, background_task: BackgroundTasks, db: Session = Depends(get_db)):
 
     item = db.query(models.PantryItem).filter(models.PantryItem.pantry_item_id == pantry_item_id).first()
 
     if not item:
         raise HTTPException(status_code=404, detail="Pantry item not found")
-    
+
+    user_id = item.user_id
 
     # imapct log (always log the deletion)
     deleted_date = date.today()
@@ -254,6 +255,9 @@ def delete_pantry_item(pantry_item_id: int, db: Session = Depends(get_db)):
 
     db.delete(item)
     db.commit()
+
+    # re-score after deletion — a removed item changes urgency rankings
+    background_task.add_task(update_recipe_scores_background_task, user_id)
 
     return {"status": "deleted", "id": pantry_item_id}
 

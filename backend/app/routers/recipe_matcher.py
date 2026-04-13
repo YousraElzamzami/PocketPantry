@@ -18,15 +18,20 @@ def match_recipes_from_db(
     allergies: List[str] = None,
     disliked_ingredients: List[str] = None,
     max_calories: Optional[int] = None,
-    limit: int = 100
+    limit: Optional[int] = None  # pass None to get every matching recipe, otherwise caps the result
 ) -> List[int]:
     """
     Purpose: Efficiently query the database for recipes matching user preferences
     Returns: List of recipe IDs that match the criteria
     """
     
-    query = db.query(models.Recipe.recipe_id)
-    
+    # only pull fully-hydrated recipes — stubs saved from complexSearch have no
+    # extended_ingredients, so they can never match pantry items and would just
+    # sit at score 0 forever, polluting the pool with dead weight
+    query = db.query(models.Recipe.recipe_id).filter(
+        models.Recipe.extended_ingredients.isnot(None)
+    )
+
     filters = []
     
     # Filter by dietary restrictions - recipe must contain ALL user's diet types
@@ -43,23 +48,6 @@ def match_recipes_from_db(
                     f'$[*] ? (@ like_regex "{diet}" flag "i")'
                 )
             )
-    
-    # Filter by favorite cuisines - recipe should match AT LEAST ONE favorite cuisine
-    if favorite_cuisines and len(favorite_cuisines) > 0:
-        cuisine_lower = [c.lower() for c in favorite_cuisines]
-        
-        # Recipe's cuisines should overlap with user's favorite cuisines
-        cuisine_conditions = []
-        for cuisine in cuisine_lower:
-            cuisine_conditions.append(
-                func.jsonb_path_exists(
-                    models.Recipe.cuisines,
-                    f'$[*] ? (@ like_regex "{cuisine}" flag "i")'
-                )
-            )
-        
-        if cuisine_conditions:
-            filters.append(or_(*cuisine_conditions))
     
     # Filter by allergies - recipe must NOT contain allergens in ingredients
     if allergies and len(allergies) > 0:
@@ -100,8 +88,10 @@ def match_recipes_from_db(
     if filters:
         query = query.filter(and_(*filters))
     
-    # Execute query and get recipe IDs
-    recipe_ids = [row[0] for row in query.limit(limit).all()]
+    # only apply .limit() if a cap was actually requested
+    if limit is not None:
+        query = query.limit(limit)
+    recipe_ids = [row[0] for row in query.all()]
     
     logger.info(f"Found {len(recipe_ids)} matching recipes from database")
     

@@ -113,7 +113,7 @@ export default function RecipesScreen() {
     setQuickError(null);
 
     try {
-      const response = await fetch(`${API_URL}/recipes/${user.user_id}/getQuickAndEasy?limit=50`);
+      const response = await fetch(`${API_URL}/recipes/${user.user_id}/getQuickAndEasy`);
 
       if (!response.ok) {
         throw new Error(`Failed to fetch quick recipes: ${response.statusText}`);
@@ -164,7 +164,7 @@ export default function RecipesScreen() {
     setTrendingError(null);
 
     try {
-      const response = await fetch(`${API_URL}/recipes/${user.user_id}/getTrending?limit=50`);
+      const response = await fetch(`${API_URL}/recipes/${user.user_id}/getTrending`);
 
       if (!response.ok) {
         throw new Error(`Failed to fetch trending recipes: ${response.statusText}`);
@@ -285,8 +285,8 @@ export default function RecipesScreen() {
 
     try {
 
-      // Call hybrid recommendation algorithm for dynamic, pantry-aware recommendations
-      const response = await fetch(`${API_URL}/recipes/${user.user_id}/getHybridRecommendations?limit=100`);
+      // Fetch pantry-scored recipes sorted by ingredient urgency
+      const response = await fetch(`${API_URL}/recipes/user/${user.user_id}/recipes`);
 
 
       if (!response.ok) {
@@ -298,9 +298,8 @@ export default function RecipesScreen() {
 
 
       // Map the recipes to include servings, time, and calories
-      // Hybrid algorithm returns recipes already sorted by score
       const recipesWithInfo = data.recipes.map((recipe: any) => {
-        console.log('Processing recipe:', recipe.id, 'score:', recipe.score);
+        console.log('Processing recipe:', recipe.id, 'score:', recipe.pantry_score);
 
         // Extract calories from nutrition if available
         let calories = 0;
@@ -318,7 +317,7 @@ export default function RecipesScreen() {
           servings: recipe.servings,
           readyInMinutes: recipe.readyInMinutes,
           calories: calories,
-          pantry_score: recipe.score || 0,
+          pantry_score: recipe.pantry_score || 0,
           description: recipe.summary
             ? recipe.summary.replace(/<[^>]*>/g, '').substring(0, 150) + '...'
             : `A delicious recipe personalized for you based on your pantry and preferences.`,
@@ -485,7 +484,7 @@ return (
             recommendationMode === 'quick' && styles.toggleBubbleTextActive,
           ]}
         >
-          Quick & Easy
+          30min or Less
         </Text>
       </TouchableOpacity>
 
