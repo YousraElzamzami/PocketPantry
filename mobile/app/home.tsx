@@ -384,6 +384,14 @@ export default function HomeScreen() {
           itemCount={expiringItems.length}
           expiringCount={expiringItems.filter(item => item.daysLeft <= 3).length}
         />
+        {/* RESTORED HEALTHY HABITS BANNER*/}
+        {habitMessages.length > 0 && (
+          <View style={styles.habitBanner}>
+            <Text style={styles.habitText}>
+              {habitMessages[currentMsgIndex]}
+            </Text>
+          </View>
+        )}
 
         {/* --- EXPIRATION ALERT BANNER --- */}
         {expirationAlert?.hasAlert && (
